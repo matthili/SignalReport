@@ -169,6 +169,34 @@ POST & \texttt{/api/dataprep/run-now} & \textbf{(nur Admin)} Startet den vollen 
 \caption{API-Endpunkte: Daten-Aufbereitung}
 \end{table}
 
+\subsection{Datenbank-Neuaufbau}
+
+Der Neuaufbau selbst läuft nie im Betrieb, sondern beim nächsten Start vor dem Öffnen der
+Datenbank (Abschnitt \ref{subsec:twindb}). Über die API wird er nur vorgemerkt.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{|l|l|p{7cm}|}
+\hline
+\textbf{Methode} & \textbf{Pfad} & \textbf{Beschreibung} \\
+\hline
+GET & \texttt{/api/database/status} & Dateigrößen von Primary und Shadow in Byte, ob ein
+  Neuaufbau vorgemerkt ist (mit Grund), Zeitpunkt und Berichtsdatei des letzten Neuaufbaus,
+  Text und Zeitpunkt des letzten Fehlschlags \\
+\hline
+POST & \texttt{/api/database/rebuild-request} & \textbf{(nur Admin)} Body
+  \texttt{\{requested: true\}} merkt einen Neuaufbau für den nächsten Start vor,
+  \texttt{false} nimmt die Vormerkung zurück. Antwort: der neue Status \\
+\hline
+GET & \texttt{/api/maintenance/status} & Nur während eines Neuaufbaus beim Start
+  erreichbar (HTTP~503): \texttt{\{maintenance, error, reason, elapsedSeconds, progress\}}.
+  Dieselbe Antwort erhält in dieser Zeit jeder andere \texttt{/api/}-Pfad \\
+\hline
+\end{tabular}
+\caption{API-Endpunkte: Datenbank-Neuaufbau}
+\end{table}
+
 \subsection{DNS-Benchmark}
 
 Der DNS-Benchmark vergleicht die Antwortzeiten der mitgelieferten DNS-Server
@@ -342,6 +370,8 @@ POST & \texttt{/api/push/settings} & \textbf{(nur Admin)} Push-Einstellungen än
   abgeschlossen (\texttt{/api/setup/complete}) oder falsches Admin-Passwort bei den
   Auth-Aktionen \\
 500 & Interner Serverfehler (Details im Response-Body) \\
+503 & Die Datenbank wird beim Start gerade neu aufgebaut: Seiten liefern die Hinweisseite,
+  API-Pfade JSON; Kopfzeile \texttt{Retry-After: 10} \\
 \hline
 \end{tabular}
 \caption{Verwendete HTTP-Statuscodes}

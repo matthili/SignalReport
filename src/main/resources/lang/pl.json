@@ -369,5 +369,26 @@
   "api.dnsEntryIncomplete": "Każdy własny serwer DNS wymaga nazwy i adresu IP.",
   "api.dnsInvalidAddress": "„{value}” nie jest prawidłowym adresem IP. Dozwolone są adresy IPv4 i IPv6, nie nazwy hostów.",
   "api.dnsDuplicate": "Adres {value} został wpisany dwukrotnie.",
-  "api.dnsIsBuiltin": "Ten adres jest już na liście dołączonych serwerów: {value}."
+  "api.dnsIsBuiltin": "Ten adres jest już na liście dołączonych serwerów: {value}.",
+
+  "dbmaint.title": "Baza danych",
+  "dbmaint.description": "Przy każdym uruchomieniu SignalReport sam sprawdza bazę danych: jeśli zaplanowano odbudowę albo plik pochodzi z wersji do 2.0.1, przed otwarciem jest przenoszony do nowego, zwartego pliku. Stare pliki pozostają w folderze „quarantine”. Tutaj można zaplanować odbudowę na następne uruchomienie.",
+  "dbmaint.sizes": "Rozmiar plików: główny {primary}, kopia {shadow}",
+  "dbmaint.lastRebuild": "Ostatnia odbudowa",
+  "dbmaint.never": "nigdy",
+  "dbmaint.lastFailure": "Ostatnia odbudowa nie powiodła się",
+  "dbmaint.pending": "Na następne uruchomienie zaplanowano odbudowę.",
+  "dbmaint.request": "Odbuduj przy następnym uruchomieniu",
+  "dbmaint.cancel": "Anuluj zaplanowaną odbudowę",
+  "dbmaint.confirm": "Zaplanować odbudowę na następne uruchomienie? Zostanie wykonana dopiero po ponownym uruchomieniu usługi i potrwa kilka minut, zależnie od ilości danych. W tym czasie SignalReport pokazuje stronę z informacją.",
+  "dbmaint.requested": "Zaplanowano. Odbudowa zostanie wykonana przy następnym uruchomieniu usługi.",
+  "dbmaint.cancelled": "Anulowano zaplanowaną odbudowę.",
+  "api.rebuildRequestFailed": "Nie udało się zaplanować odbudowy (brak prawa zapisu w folderze danych?).",
+  "maintenance.title": "Trwa odbudowa bazy danych",
+  "maintenance.reasonRequested": "Odbudowa bazy danych była zaplanowana i właśnie trwa.",
+  "maintenance.reasonLegacy": "Baza danych pochodzi ze starszej wersji programu i jest jednorazowo przenoszona do nowego, zwartego pliku.",
+  "maintenance.info": "Potem SignalReport uruchomi się sam. W tym czasie pomiary nie są wykonywane. Ta strona odświeża się co 5 sekund.",
+  "maintenance.elapsed": "Trwa od",
+  "maintenance.progress": "Stan",
+  "maintenance.keep": "Dotychczasowe pliki nie są usuwane; po zakończeniu znajdują się w folderze „quarantine” w katalogu danych."
 }

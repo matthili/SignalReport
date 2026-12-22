@@ -80,8 +80,13 @@ public class H2MeasurementRepository implements AutoCloseable
             throw new SQLException("Fehler bei der Datenbank-Initialisierung", e);
             }
 
-        // Angeforderter Neuaufbau (Marker-Datei, gesetzt nach einem Korruptions-Lesefehler im
-        // Betrieb): vor dem Oeffnen der Twins aus den vorhandenen Dateien neu aufbauen.
+        // Wurde ein Neuaufbau mitten im Dateitausch unterbrochen, liegt die fertige neue Datei
+        // bereit, die Primary aber fehlt: zuerst den Tausch zu Ende fuehren.
+        DatabaseRebuilder.completeInterruptedSwap(primaryDbPath, logger::warn);
+
+        // Angeforderter Neuaufbau (Marker-Datei): Im Normalbetrieb erledigt das StartupRebuild
+        // schon vor diesem Konstruktor in einem eigenen Prozess; dann ist der Marker hier weg.
+        // Dieser Zweig bleibt als Rueckfall fuer jede andere Verwendung des Repositories.
         if (DatabaseRebuilder.isRebuildRequested(primaryDbPath))
             {
             logger.warn("Neuaufbau der Datenbank angefordert ({}). Baue aus den vorhandenen Dateien neu auf...",

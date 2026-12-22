@@ -38,6 +38,15 @@ package "signalreport" {
   class RebuildCommand {
     {static} +boolean run(String configFile, boolean swap)
   }
+  class StartupRebuild {
+    +Result runIfNeeded()
+    +void requestStop()
+    ~Reason decide()
+  }
+  class RebuildProcess {
+    +Run start(Consumer<String> lines)
+    ~{static} List<String> command(String java, String cp)
+  }
 }
 
 ' ============================================================
@@ -177,7 +186,13 @@ package "storage" {
     +RebuildReport rebuild(boolean swap)
     {static} +boolean isRebuildRequested(String dbPath)
     {static} +void requestRebuild(String dbPath, String reason)
+    {static} +void markFailed(String dbPath, String reason)
+    {static} +boolean completeInterruptedSwap(String dbPath, Consumer log)
     #List<MeasurementRow> readMeasurements(SourceDb src, Instant from, Instant to)
+  }
+  class DatabaseInspector <<utility>> {
+    {static} +long DEFAULT_MIN_BYTES
+    {static} +Finding inspect(String dbPath)
   }
   class RebuildReport {
     +long unionMeasurements
@@ -378,6 +393,10 @@ package "web" {
   class ErrorResponse {
     +String error
   }
+  class MaintenanceServer {
+    +void start(int port)
+    +void stop()
+  }
 }
 
 ' ============================================================
@@ -392,6 +411,9 @@ package "web.view" {
   }
   class LoginPageRenderer {
     +String render()
+  }
+  class MaintenancePageRenderer {
+    +String render(String reasonKey, ...)
   }
 }
 
@@ -411,6 +433,7 @@ package "web.api" {
   class ServiceReachabilityRoutes
   class SystemRoutes
   class DataPrepRoutes
+  class DatabaseRoutes
 }
 
 ' ============================================================
@@ -472,13 +495,13 @@ WebServer --> SetupPageRenderer
 WebServer --> LoginPageRenderer
 WebServer --> PageRoutes : register(app, ...)
 WebServer --> MeasurementRoutes
-WebServer --> ReliabilityRoutes
+WebServer ---> ReliabilityRoutes
 WebServer --> ExportRoutes
-WebServer --> HostRoutes
-WebServer --> DnsRoutes
-WebServer --> SettingsRoutes
-WebServer --> SetupRoutes
-WebServer --> AuthRoutes
+WebServer ---> HostRoutes
+WebServer ---> DnsRoutes
+WebServer ---> SettingsRoutes
+WebServer ---> SetupRoutes
+WebServer ---> AuthRoutes
 web.api ..> H2MeasurementRepository : Routen-Handler
 web.api ..> ErrorResponse
 HtmlPageRenderer ..> I18n
@@ -524,6 +547,18 @@ DataPrepRoutes --> DataPrepScheduler : status(), triggerManualRun()
 PdfReportGenerator ..> HourlyRollup : Berichte > 168 h
 ExportRoutes ..> HourlyRollup : hourly-csv
 DatabaseRebuilder ..> HourlyRollup : uebernimmt measurement_hourly
+
+' --- Neuaufbau beim Start (2.5.0) ---
+SignalReportApp --> StartupRebuild
+StartupRebuild --> DatabaseInspector
+RebuildProcess <-- StartupRebuild
+RebuildCommand <.. RebuildProcess : eigener Java-Prozess
+StartupRebuild ..> DatabaseRebuilder : Markierungen
+StartupRebuild --> MaintenanceServer
+MaintenanceServer --> MaintenancePageRenderer
+MaintenanceServer --> SystemRoutes
+WebServer --> DatabaseRoutes
+DatabaseRoutes ..> DatabaseRebuilder : vormerken
 
 ' --- Dienst-Erreichbarkeit (V2) ---
 SignalReportApp --> ServiceReachabilityScheduler
@@ -577,8 +612,20 @@ end note
 note bottom of WebServer
   Javalin-Orchestrator: Setup-Gating-Filter, dann
   AccessControl (Anmeldepflicht + Admin-Pruefung),
-  delegiert die Routen an die 12 Registrare im Paket
+  delegiert die Routen an die 13 Registrare im Paket
   web.api. Statische Assets (app.css/app.js) aus /web.
   Challenge-Response (SHA-256).
 end note
+' --- Anordnung (nur Layout, keine Beziehungen) ---
+' Das Bild darf nicht breiter als 16384 px werden (PlantUML schneidet ab, pdflatex scheitert
+' ab etwa 16300 px). Deshalb stehen die Routen-Registrare in zwei Zeilen (die Pfeile mit
+' "--->" oben) und die kleinen Config-Klassen ohne eigene Beziehung unter Config statt daneben.
+' Natuerliche Breite mit dieser Anordnung: 14742 px (gemessen ohne "scale max").
+Config -[hidden]---> DatabaseConfig
+Config -[hidden]---> WebserverConfig
+Config -[hidden]---> UserInfo
+Config -[hidden]---> AuthConfig
+Config -[hidden]---> SetupConfig
+Config -[hidden]---> PushConfig
+Config -[hidden]---> ThemeConfig
 @enduml

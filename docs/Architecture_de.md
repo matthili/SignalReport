@@ -30,8 +30,9 @@
 │  ├── web/ WebServer (Orchestrator)          │
 │  │   ├── Setup-Gating-Filter                │
 │  │   ├── AccessControl (Login + nur Admin)  │
-│  │   ├── api/ (12 Routen-Registrare)        │
+│  │   ├── api/ (13 Routen-Registrare)        │
 │  │   ├── view/ (Html/Setup/Login-Renderer)  │
+│  │   ├── MaintenanceServer (Hinweisseite)   │
 │  │   └── SessionManager                     │
 │  │       ├── Challenge-Response (SHA-256)   │
 │  │       ├── Nonce-Verwaltung (60s TTL)     │
@@ -73,11 +74,11 @@ Einstiegspunkt und führt die kontinuierliche Mess-Schleife aus.
 den `before`-Filter für das Setup-Gating, lässt `web.AccessControl` die
 Anmeldepflicht und die Admin-Prüfung installieren (siehe *Rollen und
 Admin-Rechte* unten) und ruft anschließend die statische
-`register(app, …deps)`-Methode jeder der zwölf Routen-Registrar-Klassen in
+`register(app, …deps)`-Methode jeder der dreizehn Routen-Registrar-Klassen in
 `web.api` auf (`PageRoutes`, `MeasurementRoutes`, `ReliabilityRoutes`,
 `ExportRoutes`, `HostRoutes`, `DnsRoutes`, `SettingsRoutes`,
 `ServiceReachabilityRoutes`, `SetupRoutes`, `AuthRoutes`, `SystemRoutes`,
-`DataPrepRoutes`).
+`DataPrepRoutes`, `DatabaseRoutes`).
 
 ## Authentifizierung
 
@@ -103,7 +104,8 @@ auf dem Server durch; bei deaktivierter Authentifizierung bleibt alles erlaubt.
   Aufbewahrungsfrist), `POST /api/config/language`, `POST /api/push/settings`,
   `POST /api/services/settings`, `POST /api/dns/settings` (eigene DNS-Server,
   abgewählte mitgelieferte), `POST /api/outages/exclude`,
-  `POST /api/dataprep/run-now`.
+  `POST /api/dataprep/run-now`, `POST /api/database/rebuild-request`
+  (Datenbank-Neuaufbau für den nächsten Start vormerken).
 - **Für User erlaubt**: alle Lesezugriffe, PDF-Bericht, CSV-Exporte,
   `POST /api/dns/benchmark` (auch „Nur eigene testen“),
   `POST /api/services/check-now` (Abkühlphase) und `POST /api/theme/settings`
@@ -215,7 +217,7 @@ schleichende Dateischäden:
 1. **Eine Transaktion pro Messrunde** – alle Messungen einer Runde werden gemeinsam committet (`saveAll`), und H2 läuft mit seinem Standard-`WRITE_DELAY` (500 ms), damit sein Hintergrund-Thread die Commits bündelt und die Datei laufend kompaktiert. Bis 2.0.1 erzwang die URL `WRITE_DELAY=0`; in H2 2.4.240 schaltet das den Hintergrund-Thread und damit jede Kompaktierung ab, wodurch die Dateien auf Dutzende Gigabyte anwuchsen (gemessen mit H2 2.4.240 und dem echten Schema: 37,7 KB Dateiwachstum pro Zeile statt 92,6 Byte Nutzdaten)
 2. **Twin-Spiegelung** – wird eine Datei mitten im Schreibvorgang zerstört, bleibt die andere konsistent
 3. **Auto-Recovery beim Start** – eine DB, die sich nicht öffnen lässt (H2-Fehlercode 90030), wird nach `data/quarantine/` verschoben und per Datei-Kopie aus der intakten DB rekonstruiert; der Betrieb läuft unterbrechungsfrei weiter
-4. **Selbstheilung im Betrieb** – scheitert ein Lesezugriff auf der Primary an einer Korruption (typisch eine einzelne unlesbare Seite, die das Öffnen nicht verhindert), wird er auf der Shadow wiederholt, sodass Berichte und Exporte weiter funktionieren, und eine Marker-Datei `<db>.REBUILD_REQUIRED` merkt einen Neuaufbau vor. Beim nächsten Start liest `DatabaseRebuilder` beide Dateien nur lesend, vereinigt ihre Inhalte Tag für Tag (unlesbare Stunden der einen Datei deckt die andere ab), schreibt sie in eine frische Datei mit dem aktuellen Schema, kompaktiert sie (`SHUTDOWN COMPACT`), verschiebt die alten Dateien nach `data/quarantine/rebuild_<Zeit>/` und setzt die neue Datei als Primary mit einer Kopie als Shadow ein. Ein Bericht landet in `data/signalreport_rebuild-report_<Zeit>.txt`. Derselbe Neuaufbau lässt sich von Hand mit `java -jar signalreport.jar rebuild-db` (Dienst gestoppt) oder über `dbrebuild.bat` / `dbrebuild.sh` starten, die den Dienst davor stoppen und danach wieder starten.
+4. **Selbstheilung im Betrieb** – scheitert ein Lesezugriff auf der Primary an einer Korruption (typisch eine einzelne unlesbare Seite, die das Öffnen nicht verhindert), wird er auf der Shadow wiederholt, sodass Berichte und Exporte weiter funktionieren, und eine Marker-Datei `<db>.REBUILD_REQUIRED` merkt einen Neuaufbau vor (denselben Marker kann ein Admin in der Einstellungs-Karte „Datenbank" setzen). Beim nächsten Start liest `DatabaseRebuilder` beide Dateien nur lesend, vereinigt ihre Inhalte Tag für Tag (unlesbare Stunden der einen Datei deckt die andere ab), schreibt sie in eine frische Datei mit dem aktuellen Schema, kompaktiert sie (`SHUTDOWN COMPACT`), verschiebt die alten Dateien nach `data/quarantine/rebuild_<Zeit>/` und setzt die neue Datei als Primary mit einer Kopie als Shadow ein. Ein Bericht landet in `data/signalreport_rebuild-report_<Zeit>.txt`. Wie das Programm diesen Neuaufbau startet und überwacht, steht unten unter *Neuaufbau beim Start*.
 
 Sauberes Beenden ist für H2 wichtig: `java -jar signalreport.jar stop` (der Befehl,
 den der Windows-Dienst ausführt) bittet die laufende Instanz über den nur per
@@ -225,6 +227,72 @@ das der SIGTERM-Shutdown-Hook.
 
 Bestehende Single-DB-Installationen erhalten beim ersten Start automatisch ihre
 Shadow-Kopie – kein manueller Migrationsschritt nötig.
+
+### Neuaufbau beim Start
+
+Seit 2.5.0 führt das Programm den Neuaufbau selbst aus; die Skripte `dbrebuild.bat` /
+`dbrebuild.sh`, die den Dienst stoppten, den Neuaufbau ausführten und den Dienst wieder
+starteten, gibt es nicht mehr. `StartupRebuild` wird in `SignalReportApp.main`
+aufgerufen, nachdem die Konfiguration geladen ist und bevor das Repository die
+Datenbank öffnet. Es entscheidet in dieser Reihenfolge:
+
+1. Ein unterbrochener Dateitausch wird zuerst zu Ende geführt
+   (`DatabaseRebuilder.completeInterruptedSwap`: Tausch-Markierung vorhanden, Primary
+   fehlt, fertige neue Datei vorhanden).
+2. Marker `<db>.REBUILD_REQUIRED` vorhanden → Neuaufbau. Den Marker schreibt ein
+   Korruptions-Lesefehler im Betrieb oder ein Admin in den Einstellungen.
+3. `<db>.REBUILD_FAILED` vorhanden → kein Versuch von selbst.
+4. `DatabaseInspector` öffnet jede Datei ab 250 MB und sucht in
+   `INFORMATION_SCHEMA.SETTINGS` nach einem gespeicherten `WRITE_DELAY = 0`. Bis 2.0.1
+   stand `WRITE_DELAY=0` in der JDBC-URL; H2 führt URL-Einstellungen als
+   `SET`-Anweisung aus und speichert diese in der Datei, wo sie stehen bleibt, auch
+   wenn spätere Versionen die Datei ohne den Parameter öffnen. Eine solche Datei wird
+   einmalig neu aufgebaut: Die neue Datei entsteht ohne die Einstellung, die Prüfung
+   löst danach nicht mehr aus. Geöffnet wird normal, nicht nur lesend, weil eine nur
+   lesend geöffnete H2-Datenbank gespeicherte Einstellungen nicht lädt
+   (`Set.addOrUpdateSetting` kehrt sofort zurück) und das Merkmal unsichtbar wäre.
+   Gemessen mit zwei gesunden Dateien von je 989 MB: 0,5–0,8 s für beide, Dateigröße
+   unverändert.
+
+Der Neuaufbau läuft als eigener Java-Prozess (`RebuildProcess`:
+`java -XX:TieredStopAtLevel=1 -cp <Klassenpfad> at.mafue.signalreport.SignalReportApp rebuild-db`,
+dasselbe JDK und Arbeitsverzeichnis wie der Dienst). Der eigene Prozess hat zwei
+Gründe: Die Option beschränkt die JVM auf den C1-Compiler und umgeht damit einen
+Absturz des JIT-Compilers, der mit JDK 26 bei einem Neuaufbau aufgetreten ist, und sie
+lässt sich nur beim Start einer JVM setzen; und stürzt dieser Prozess ab, bleibt der
+Dienst selbst am Leben und startet mit den alten Dateien. Lässt sich kein Prozess
+starten, läuft der Neuaufbau im Dienst-Prozess. Währenddessen belegt
+`MaintenanceServer` den normalen Port und beantwortet jede Anfrage mit HTTP 503 –
+Seiten mit der Hinweisseite (`MaintenancePageRenderer`: Anlass, bisherige Dauer, letzte
+Fortschrittsmeldung, lädt sich alle 5 s neu), `/api/*`-Pfade mit JSON – und nimmt die
+lokale Stopp-Anforderung an, sodass `signalreport.jar stop` und der Windows-Dienst das
+Programm auch während eines Neuaufbaus beenden können.
+
+| Ausgang | Was passiert |
+|---------|--------------|
+| Exit-Code 0 | Die neuen Dateien sind eingesetzt, die alten liegen in `data/quarantine/rebuild_<Zeit>/`, der normale Start läuft weiter |
+| Jeder andere Exit-Code | Der Fehlschlag steht in `<db>.REBUILD_FAILED` (das nimmt auch eine Vormerkung zurück), eine unfertige Zieldatei wird entfernt, der Dienst startet mit den alten Dateien. Die Einstellungs-Karte zeigt den Fehlschlag; nur eine neue Vormerkung führt zu einem weiteren Versuch |
+| Stopp vor dem Dateitausch | Der Neuaufbau-Prozess wird beendet, die alten Dateien sind unberührt, der Anlass bleibt bestehen: Der nächste Start versucht es erneut |
+| Stopp während des Dateitauschs | Die wenigen Sekunden des Tauschs werden abgewartet; danach beendet sich das Programm |
+
+Den Tausch klammert die Markierung `<db>.REBUILD_SWAPPING`, die erst geschrieben wird,
+wenn die neue Datei fertig und kompaktiert ist. Stirbt der Prozess trotzdem mitten im
+Tausch (etwa weil die Dienstverwaltung alle Prozesse des Dienstes beendet), führt
+Schritt 1 ihn beim nächsten Start zu Ende; eine Zieldatei ohne diese Markierung kann
+halb geschrieben sein und wird nie eingesetzt.
+
+Die Einstellungs-Karte „Datenbank" (`DatabaseRoutes`: `GET /api/database/status`, nur
+für Admins `POST /api/database/rebuild-request`) zeigt die Dateigrößen, den letzten
+Neuaufbau und einen Fehlschlag und lässt einen Admin einen Neuaufbau für den nächsten
+Start vormerken oder die Vormerkung zurücknehmen. Im Betrieb läuft der Neuaufbau nie;
+der Dienst muss dafür neu gestartet werden. Von der Kommandozeile bleibt
+`java -XX:TieredStopAtLevel=1 -jar signalreport.jar rebuild-db` (Dienst gestoppt, im
+Datenverzeichnis) verfügbar.
+
+Gemessen auf dem Entwicklungsrechner (JDK 25, SSD) mit zwei Dateien von je 1,7 GB, die
+so geschrieben wurden wie bis Version 2.0.1 (1.000.000 Zeilen): Prüfung beider Dateien
+unter 2 s, Hinweisseite 2,7 s nach dem Start erreichbar, Neuaufbau 18 s, neue Datei
+69,9 MB.
 
 ## Daten-Aufbereitung (Stundenwerte und Aufbewahrung)
 

@@ -12,7 +12,7 @@ Die Teststrategie umfasste:
 \end{itemize}
 
 \subsection{JUnit-Testabdeckung}
-SignalReport wurde mit JUnit 5 umfassend getestet. Die 32 Testklassen mit laufenden Tests -- in Paketen, die die Quellstruktur spiegeln (\texttt{config}, \texttt{measurement}, \texttt{network}, \texttt{storage}, \texttt{report}, \texttt{web}, \texttt{i18n}) -- mit insgesamt 245 Tests (zuzüglich zweier netz- bzw.\ PDF-gebundener Smoke-Klassen, die per Umgebungsvariable aktivierbar sind) decken folgende Bereiche ab:
+SignalReport wurde mit JUnit 5 umfassend getestet. Die 38 Testklassen mit laufenden Tests -- in Paketen, die die Quellstruktur spiegeln (\texttt{config}, \texttt{measurement}, \texttt{network}, \texttt{storage}, \texttt{report}, \texttt{web}, \texttt{i18n}) -- mit insgesamt 278 Tests (zuzüglich zweier netz- bzw.\ PDF-gebundener Smoke-Klassen, die per Umgebungsvariable aktivierbar sind) decken folgende Bereiche ab:
 
 \begin{itemize}
     \item \textbf{MeasurementTest} (5 Tests): Grundlegende Objekt-Erstellung und Validierung
@@ -38,7 +38,13 @@ SignalReport wurde mit JUnit 5 umfassend getestet. Die 32 Testklassen mit laufen
     \item \textbf{ServiceReachabilityRoutesTest} (2 Tests): \enquote{Jetzt prüfen}-Endpoint inkl.\ Abkühlphase (gegen echten Javalin-Server)
     \item \textbf{SystemRoutesTest} (2 Tests): lokaler Stopp-Endpoint (gegen echten Javalin-Server) und Loopback-Erkennung (IPv4/IPv6-Literale, keine Hostnamen-Auflösung)
     \item \textbf{StopCommandTest} (3 Tests): Stopp-Kommando \texttt{signalreport.jar stop} beendet eine laufende Instanz über den Endpoint; Randfälle \enquote{keine Instanz} und \enquote{keine Konfiguration}
-    \item \textbf{DatabaseRebuilderTest} (4 Tests): Neuaufbau mit echten H2-Dateien -- Vereinigung von Primary und Shadow inkl.\ \texttt{excluded}-Flag, Übernahme der Stundenwerte und der Wasserstandsmarke, Stunden-Fallback bei simuliert unlesbarem Tag, Dateitausch mit Quarantäne und Shadow-Kopie, Marker-gesteuerter Neuaufbau beim Repository-Start, Abbruch ohne lesbare Quelle
+    \item \textbf{DatabaseRebuilderTest} (9 Tests): Neuaufbau mit echten H2-Dateien -- Vereinigung von Primary und Shadow inkl.\ \texttt{excluded}-Flag, Übernahme der Stundenwerte und der Wasserstandsmarke, Stunden-Fallback bei simuliert unlesbarem Tag, Dateitausch mit Quarantäne und Shadow-Kopie, Marker-gesteuerter Neuaufbau beim Repository-Start, Abbruch ohne lesbare Quelle; dazu Fehlschlag- und Tausch-Markierung, Fortsetzen eines unterbrochenen Tauschs und die Regel, dass eine Zieldatei ohne Tausch-Markierung nie eingesetzt wird
+    \item \textbf{DatabaseInspectorTest} (6 Tests): Erkennung von Dateien aus der Zeit bis 2.0.1 am gespeicherten \texttt{WRITE\_DELAY = 0} mit echten H2-Dateien -- heutige Datei unauffällig, Merkmal bleibt beim Weiterbenutzen stehen und ist nach dem Neuaufbau weg, kleine und fehlende Dateien werden nicht geöffnet, eine unlesbare Datei löst keinen Neuaufbau aus
+    \item \textbf{StartupRebuildTest} (10 Tests): Start-Steuerung des Neuaufbaus mit einem steuerbaren Ersatz für den Neuaufbau-Prozess -- Anlässe (vorgemerkt, Datei bis 2.0.1), kein Anlass, Fehlschlag wird vermerkt und nicht von selbst wiederholt, eine Vormerkung ist danach verbraucht, Abbruch bei Stopp nur vor dem Dateitausch, Hinweisseite und lokaler Stopp über echten Javalin-Server, Rückfall auf den Neuaufbau im laufenden Prozess
+    \item \textbf{RebuildProcessTest} (3 Tests): Kommandozeile des Neuaufbau-Prozesses (JIT-Schalter vor dem Klassenpfad) und Wahl der java-Programmdatei
+    \item \textbf{MaintenanceServerTest} (4 Tests): Übergangs-Webserver gegen echten Javalin-Server -- jede Seite liefert die Hinweisseite mit HTTP~503, API-Pfade JSON, Fortschrittstext wird maskiert, lokaler Stopp wird weitergereicht
+    \item \textbf{MaintenancePageRendererTest} (2 Tests): Hinweisseite je Sprache, Anlass und Farbschema, Format der Dauer
+    \item \textbf{DatabaseRoutesTest} (3 Tests): Datenbank-Status (Dateigrößen, letzter Neuaufbau, Fehlschlag mit Zeitpunkt), Vormerken und Zurücknehmen, Ablehnung ungültiger Anfragen (gegen echten Javalin-Server)
     \item \textbf{RebuildCommandTest} (1 Test): Pfad-Fallback des Kommandozeilen-Neuaufbaus ohne Konfiguration
     \item \textbf{DataPrepConfigTest} (10 Tests): Zeitfenster (einfach, über Mitternacht, Start = Ende), Umschaltung auf das Maintenance-Fenster mit Rückfall, Begrenzung der Aufbewahrungsfrist (7--3650 Tage, 0 = nie), Begrenzung von Stunde/Minute, JSON-Round-Trip
     \item \textbf{DataPrepSchedulerTest} (5 Tests): Entscheidung \enquote{voller Lauf einmal pro Tag im Fenster}, Obergrenze außerhalb des Fensters, voller Lauf gegen echte H2-Datei inkl.\ Status und Fortschritt, manueller Start mit Abkühlphase, sofortige Abweisung eines zweiten Starts während ein Lauf aktiv ist (keine blockierende Sperre)
@@ -79,15 +85,15 @@ void testP95CalculationWithSortedLatencies() {
 \hline
 \textbf{Testkategorie} & \textbf{Anzahl} & \textbf{Erfolgsquote} \\
 \hline
-Unit-Tests (Measurement, HostIdentifier, Config, Measurer, MaintenanceWindow, DataPrepConfig, BuiltinCatalog, DnsBenchmarkConfig, SessionManager, I18n, GatewayDiscovery, ConnectivityAssessment, ReliabilityReport, ServiceReachabilityConfig, ServiceReachabilityAssessment, ServiceReachabilityReport, ServiceReachabilityScheduler, RebuildCommand, DataPrepScheduler-Entscheidung) & 165 & 100\% \\
+Unit-Tests (Measurement, HostIdentifier, Config, Measurer, MaintenanceWindow, DataPrepConfig, BuiltinCatalog, DnsBenchmarkConfig, SessionManager, I18n, GatewayDiscovery, ConnectivityAssessment, ReliabilityReport, ServiceReachabilityConfig, ServiceReachabilityAssessment, ServiceReachabilityReport, ServiceReachabilityScheduler, RebuildCommand, DataPrepScheduler-Entscheidung, RebuildProcess, MaintenancePageRenderer) & 170 & 100\% \\
 \hline
-Integrationstests (Statistics, H2MeasurementRepository, ServiceCheckRepository, DatabaseRebuilder, RollupService, DataPrepScheduler, HttpMeasurer, ServiceReachabilityRoutes, SystemRoutes, ExportRoutes, DnsRoutes, StopCommand, AccessControl, SetupRoutes) & 80 & 100\% \\
+Integrationstests (Statistics, H2MeasurementRepository, ServiceCheckRepository, DatabaseRebuilder, RollupService, DataPrepScheduler, HttpMeasurer, ServiceReachabilityRoutes, SystemRoutes, ExportRoutes, DnsRoutes, StopCommand, AccessControl, SetupRoutes, DatabaseInspector, StartupRebuild, MaintenanceServer, DatabaseRoutes) & 108 & 100\% \\
 \hline
 E2E-Tests (manuell: Web-UI, PDF-Export, CSV-Export) & 5 & 100\% \\
 \hline
 Smoke-Tests (opt-in: Netz-Probe, PDF-Erzeugung 24\,h und 12 Monate) & 4 & -- \\
 \hline
-\textbf{Gesamt} & \textbf{245 + 5} & \textbf{100\%} \\
+\textbf{Gesamt} & \textbf{278 + 5} & \textbf{100\%} \\
 \hline
 \end{tabular}
 \caption{Testergebnisse}
@@ -112,5 +118,5 @@ SignalReport verwendet eine gezielte Test-Strategie:
     \item \textbf{Kernfunktionalität priorisiert}: Tests fokussieren auf kritische Geschäftslogik (Statistik-Berechnung, IP-Tracking, Measurer-Polymorphie), nicht auf Debug-Hilfen wie \texttt{toString()}
     \item \textbf{Realistische Szenarien}: Tests simulieren echte Nutzung (z. B. IP-Wechsel mit korrekter Zeitreihen-Sortierung, Wartungsfenster über Mitternacht)
     \item \textbf{Wartbarkeit}: Tests vermeiden fragile Assertions (z. B. exakte String-Formate) zugunsten stabiler, aussagekräftiger Prüfungen
-    \item \textbf{100\% Bestehensquote}: Alle 245 automatisierten Tests laufen reproduzierbar grün -- nachweisbare Qualität für die Prüfung
+    \item \textbf{100\% Bestehensquote}: Alle 278 automatisierten Tests laufen reproduzierbar grün -- nachweisbare Qualität für die Prüfung
 \end{itemize}

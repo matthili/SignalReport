@@ -369,5 +369,26 @@
   "api.dnsEntryIncomplete": "Jeder eigene DNS-Server braucht einen Namen und eine IP-Adresse.",
   "api.dnsInvalidAddress": "„{value}“ ist keine gültige IP-Adresse. Erlaubt sind IPv4- und IPv6-Adressen, keine Hostnamen.",
   "api.dnsDuplicate": "Die Adresse {value} ist doppelt eingetragen.",
-  "api.dnsIsBuiltin": "Diese Adresse ist bereits als mitgelieferter Server vorhanden: {value}."
+  "api.dnsIsBuiltin": "Diese Adresse ist bereits als mitgelieferter Server vorhanden: {value}.",
+
+  "dbmaint.title": "Datenbank",
+  "dbmaint.description": "Beim Start prüft SignalReport die Datenbank selbst: Ist ein Neuaufbau vorgemerkt oder stammt die Datei aus einer Version bis 2.0.1, wird sie vor dem Öffnen in eine frische, kompakte Datei übertragen. Die alten Dateien bleiben im Ordner „quarantine“ erhalten. Hier lässt sich ein Neuaufbau für den nächsten Start vormerken.",
+  "dbmaint.sizes": "Dateigröße: Primary {primary}, Shadow {shadow}",
+  "dbmaint.lastRebuild": "Letzter Neuaufbau",
+  "dbmaint.never": "noch nie",
+  "dbmaint.lastFailure": "Letzter Neuaufbau fehlgeschlagen",
+  "dbmaint.pending": "Ein Neuaufbau ist für den nächsten Start vorgemerkt.",
+  "dbmaint.request": "Beim nächsten Start neu aufbauen",
+  "dbmaint.cancel": "Vormerkung zurücknehmen",
+  "dbmaint.confirm": "Neuaufbau für den nächsten Start vormerken? Er läuft erst, wenn der Dienst neu gestartet wird, und dauert je nach Datenmenge einige Minuten. Solange zeigt SignalReport eine Hinweisseite.",
+  "dbmaint.requested": "Vorgemerkt. Der Neuaufbau läuft beim nächsten Start des Dienstes.",
+  "dbmaint.cancelled": "Vormerkung zurückgenommen.",
+  "api.rebuildRequestFailed": "Der Neuaufbau konnte nicht vorgemerkt werden (Datenverzeichnis nicht beschreibbar?).",
+  "maintenance.title": "Datenbank wird neu aufgebaut",
+  "maintenance.reasonRequested": "Ein Neuaufbau der Datenbank war vorgemerkt und läuft jetzt.",
+  "maintenance.reasonLegacy": "Die Datenbank stammt aus einer älteren Programmversion und wird einmalig in eine frische, kompakte Datei übertragen.",
+  "maintenance.info": "SignalReport startet danach von selbst. Solange finden keine Messungen statt. Diese Seite lädt sich alle 5 Sekunden neu.",
+  "maintenance.elapsed": "Läuft seit",
+  "maintenance.progress": "Stand",
+  "maintenance.keep": "Die bisherigen Dateien werden nicht gelöscht, sie liegen danach im Ordner „quarantine“ des Datenverzeichnisses."
 }

@@ -369,5 +369,26 @@
   "api.dnsEntryIncomplete": "Cada servidor DNS próprio precisa de um nome e de um endereço IP.",
   "api.dnsInvalidAddress": "«{value}» não é um endereço IP válido. São permitidos endereços IPv4 e IPv6, não nomes de anfitrião.",
   "api.dnsDuplicate": "O endereço {value} está introduzido duas vezes.",
-  "api.dnsIsBuiltin": "Este endereço já consta dos servidores incluídos: {value}."
+  "api.dnsIsBuiltin": "Este endereço já consta dos servidores incluídos: {value}.",
+
+  "dbmaint.title": "Base de dados",
+  "dbmaint.description": "Em cada arranque o SignalReport verifica a base de dados por si próprio: se houver uma reconstrução agendada ou o ficheiro for de uma versão até à 2.0.1, é transferido para um ficheiro novo e compacto antes de ser aberto. Os ficheiros antigos ficam na pasta «quarantine». Aqui pode agendar uma reconstrução para o próximo arranque.",
+  "dbmaint.sizes": "Tamanho dos ficheiros: principal {primary}, cópia {shadow}",
+  "dbmaint.lastRebuild": "Última reconstrução",
+  "dbmaint.never": "nunca",
+  "dbmaint.lastFailure": "A última reconstrução falhou",
+  "dbmaint.pending": "Está agendada uma reconstrução para o próximo arranque.",
+  "dbmaint.request": "Reconstruir no próximo arranque",
+  "dbmaint.cancel": "Cancelar a reconstrução agendada",
+  "dbmaint.confirm": "Agendar uma reconstrução para o próximo arranque? Só é executada quando o serviço for reiniciado e demora alguns minutos consoante a quantidade de dados. Entretanto o SignalReport mostra uma página de aviso.",
+  "dbmaint.requested": "Agendada. A reconstrução será executada no próximo arranque do serviço.",
+  "dbmaint.cancelled": "Reconstrução agendada cancelada.",
+  "api.rebuildRequestFailed": "Não foi possível agendar a reconstrução (pasta de dados sem permissão de escrita?).",
+  "maintenance.title": "A base de dados está a ser reconstruída",
+  "maintenance.reasonRequested": "Estava agendada uma reconstrução da base de dados, que está agora em curso.",
+  "maintenance.reasonLegacy": "A base de dados é de uma versão anterior do programa e é transferida uma única vez para um ficheiro novo e compacto.",
+  "maintenance.info": "Depois o SignalReport arranca por si. Entretanto não são feitas medições. Esta página recarrega a cada 5 segundos.",
+  "maintenance.elapsed": "Em curso há",
+  "maintenance.progress": "Estado",
+  "maintenance.keep": "Os ficheiros anteriores não são apagados; depois ficam na pasta «quarantine» do diretório de dados."
 }

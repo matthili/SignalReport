@@ -30,8 +30,9 @@
 │  ├── web/ WebServer (orchestrator)          │
 │  │   ├── setup gating filter                │
 │  │   ├── AccessControl (login + admin only) │
-│  │   ├── api/ (12 route registrars)         │
+│  │   ├── api/ (13 route registrars)         │
 │  │   ├── view/ (Html/Setup/Login renderer)  │
+│  │   ├── MaintenanceServer (rebuild page)   │
 │  │   └── SessionManager                     │
 │  │       ├── Challenge-response (SHA-256)   │
 │  │       ├── Nonce management (60s TTL)     │
@@ -72,11 +73,11 @@ measurement loop.
 The `web.WebServer` acts as an orchestrator: it sets up Javalin, installs the
 setup-gating `before` filter, lets `web.AccessControl` install the login
 requirement and the admin check (see *Roles and admin rights* below) and then
-calls the static `register(app, …deps)` method of each of the twelve route
+calls the static `register(app, …deps)` method of each of the thirteen route
 registrars in `web.api` (`PageRoutes`, `MeasurementRoutes`, `ReliabilityRoutes`,
 `ExportRoutes`, `HostRoutes`, `DnsRoutes`, `SettingsRoutes`,
 `ServiceReachabilityRoutes`, `SetupRoutes`, `AuthRoutes`, `SystemRoutes`,
-`DataPrepRoutes`).
+`DataPrepRoutes`, `DatabaseRoutes`).
 
 ## Authentication
 
@@ -101,7 +102,8 @@ the server; with authentication disabled everything stays allowed.
   maintenance window, gateways, customer data, data preparation incl. retention),
   `POST /api/config/language`, `POST /api/push/settings`,
   `POST /api/services/settings`, `POST /api/dns/settings` (own DNS servers, deselected
-  built-in ones), `POST /api/outages/exclude`, `POST /api/dataprep/run-now`.
+  built-in ones), `POST /api/outages/exclude`, `POST /api/dataprep/run-now`,
+  `POST /api/database/rebuild-request` (schedule a database rebuild for the next start).
 - **Allowed for users**: all reads, PDF report, CSV exports,
   `POST /api/dns/benchmark` (also "own servers only"),
   `POST /api/services/check-now` (cooldown) and `POST /api/theme/settings`
@@ -205,7 +207,7 @@ Four protection layers safeguard the data against abrupt process terminations
 1. **One transaction per measurement cycle** – all measurements of a cycle are committed together (`saveAll`), and H2 runs with its default `WRITE_DELAY` (500 ms) so that its background thread bundles the commits and compacts the file continuously. Up to 2.0.1 the URL forced `WRITE_DELAY=0`; in H2 2.4.240 that disables the background thread and with it every compaction, which let the files grow to tens of gigabytes (measured with H2 2.4.240 and the real schema: 37.7 KB of file growth per row instead of 92.6 bytes of data)
 2. **Twin mirroring** – if one file is destroyed mid-write, the other stays consistent
 3. **Auto-recovery on startup** – a DB that cannot be opened (H2 error code 90030) is moved to `data/quarantine/` and reconstructed from the intact DB by a file copy; operation continues without interruption
-4. **Self-healing during operation** – a read that fails with a corruption error on the primary (typically a single unreadable page that does not prevent opening) is repeated on the shadow, so reports and exports keep working, and a marker file `<db>.REBUILD_REQUIRED` schedules a rebuild. At the next start `DatabaseRebuilder` reads both files read-only, unites their contents day by day (unreadable hours of one file are covered by the other), writes them into a fresh file with the current schema, compacts it (`SHUTDOWN COMPACT`), moves the old files to `data/quarantine/rebuild_<time>/` and installs the new file as primary with a copy as shadow. A report lands in `data/signalreport_rebuild-report_<time>.txt`. The same rebuild can be started by hand with `java -jar signalreport.jar rebuild-db` (service stopped) or via `dbrebuild.bat` / `dbrebuild.sh`, which stop and restart the service around it.
+4. **Self-healing during operation** – a read that fails with a corruption error on the primary (typically a single unreadable page that does not prevent opening) is repeated on the shadow, so reports and exports keep working, and a marker file `<db>.REBUILD_REQUIRED` schedules a rebuild (an admin can set the same marker in the settings card "Database"). At the next start `DatabaseRebuilder` reads both files read-only, unites their contents day by day (unreadable hours of one file are covered by the other), writes them into a fresh file with the current schema, compacts it (`SHUTDOWN COMPACT`), moves the old files to `data/quarantine/rebuild_<time>/` and installs the new file as primary with a copy as shadow. A report lands in `data/signalreport_rebuild-report_<time>.txt`. How the program starts and supervises this rebuild is described under *Rebuild at start* below.
 
 A clean shutdown matters for H2: `java -jar signalreport.jar stop` (the command the
 Windows service runs) asks the running instance via the loopback-only endpoint
@@ -214,6 +216,67 @@ properly; on Linux/macOS the SIGTERM shutdown hook does the same.
 
 Existing single-DB installations automatically receive their shadow copy on the
 first start – no manual migration step required.
+
+### Rebuild at start
+
+Since 2.5.0 the program runs the rebuild itself; the scripts `dbrebuild.bat` /
+`dbrebuild.sh`, which stopped the service, ran the rebuild and started the service
+again, are gone. `StartupRebuild` is called in `SignalReportApp.main` after the
+configuration is loaded and before the repository opens the database. It decides in
+this order:
+
+1. An interrupted file swap is completed first (`DatabaseRebuilder.completeInterruptedSwap`:
+   swap marker present, primary missing, finished new file present).
+2. Marker `<db>.REBUILD_REQUIRED` present → rebuild. The marker is written after a
+   corruption read error during operation or by an admin in the settings.
+3. `<db>.REBUILD_FAILED` present → no attempt of its own accord.
+4. `DatabaseInspector` opens each file of 250 MB or more and looks for a stored
+   `WRITE_DELAY = 0` in `INFORMATION_SCHEMA.SETTINGS`. Up to 2.0.1 the JDBC URL carried
+   `WRITE_DELAY=0`; H2 executes URL settings as `SET` statements and stores this one in
+   the file, where it stays even when later versions open the file without the
+   parameter. Such a file is rebuilt once: the rebuilt file is created without the
+   setting, so the check does not trigger again. The files are opened normally, not
+   read-only, because a read-only H2 database does not load stored settings
+   (`Set.addOrUpdateSetting` returns early) and the mark would be invisible. Measured
+   with two healthy files of 989 MB each: 0.5–0.8 s for both, file size unchanged.
+
+The rebuild runs as a Java process of its own (`RebuildProcess`:
+`java -XX:TieredStopAtLevel=1 -cp <classpath> at.mafue.signalreport.SignalReportApp rebuild-db`,
+same JDK and working directory as the service). There are two reasons for the separate
+process: the option restricts the JVM to the C1 compiler and thereby avoids a JIT
+compiler crash that occurred with JDK 26 during a rebuild, and it can only be set when
+a JVM starts; and if that process crashes, the service itself survives and starts with
+the old files. If no process can be started, the rebuild runs inside the service
+process. Meanwhile `MaintenanceServer` occupies the normal port and answers every
+request with HTTP 503 – pages with the notice page (`MaintenancePageRenderer`: reason,
+elapsed time, last progress message, reloads itself every 5 s), `/api/*` paths with
+JSON – and accepts the loopback stop request, so `signalreport.jar stop` and the
+Windows service can stop the program during a rebuild as well.
+
+| Outcome | What happens |
+|---------|--------------|
+| Exit code 0 | The new files are in place, the old ones are in `data/quarantine/rebuild_<time>/`, the normal start continues |
+| Any other exit code | The failure is written to `<db>.REBUILD_FAILED` (which also withdraws a pending request), an unfinished target file is removed, the service starts with the old files. The settings card shows the failure; only a new request leads to another attempt |
+| Stop before the file swap | The rebuild process is ended, the old files are untouched, the reason persists: the next start tries again |
+| Stop during the file swap | The few seconds of the swap are waited for; then the program exits |
+
+The swap is bracketed by the marker `<db>.REBUILD_SWAPPING`, which is written only once
+the new file is finished and compacted. Should the process die inside the swap anyway
+(for example because the service manager ends all processes of the service), step 1
+completes it at the next start; a target file without this marker may be half written
+and is never installed.
+
+The settings card "Database" (`DatabaseRoutes`: `GET /api/database/status`, admin-only
+`POST /api/database/rebuild-request`) shows the file sizes, the last rebuild and a
+failure, and lets an admin schedule a rebuild for the next start or withdraw the
+request. The rebuild never runs during operation; the service has to be restarted for
+it. On the command line `java -XX:TieredStopAtLevel=1 -jar signalreport.jar rebuild-db`
+(service stopped, in the data directory) remains available.
+
+Measured on the development machine (JDK 25, SSD) with two files of 1.7 GB each that
+were written the way versions up to 2.0.1 wrote them (1,000,000 rows): check of both
+files under 2 s, notice page reachable 2.7 s after the start, rebuild 18 s, new file
+69.9 MB.
 
 ## Data preparation (hourly values and retention)
 

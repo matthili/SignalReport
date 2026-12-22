@@ -369,5 +369,26 @@
   "api.dnsEntryIncomplete": "Every own DNS server needs a name and an IP address.",
   "api.dnsInvalidAddress": "“{value}” is not a valid IP address. IPv4 and IPv6 addresses are allowed, host names are not.",
   "api.dnsDuplicate": "The address {value} is listed twice.",
-  "api.dnsIsBuiltin": "This address is already included as a built-in server: {value}."
+  "api.dnsIsBuiltin": "This address is already included as a built-in server: {value}.",
+
+  "dbmaint.title": "Database",
+  "dbmaint.description": "At every start SignalReport checks the database itself: if a rebuild is scheduled, or the file dates from a version up to 2.0.1, it is transferred into a fresh, compact file before it is opened. The old files are kept in the “quarantine” folder. Here you can schedule a rebuild for the next start.",
+  "dbmaint.sizes": "File size: primary {primary}, shadow {shadow}",
+  "dbmaint.lastRebuild": "Last rebuild",
+  "dbmaint.never": "never",
+  "dbmaint.lastFailure": "Last rebuild failed",
+  "dbmaint.pending": "A rebuild is scheduled for the next start.",
+  "dbmaint.request": "Rebuild at next start",
+  "dbmaint.cancel": "Cancel scheduled rebuild",
+  "dbmaint.confirm": "Schedule a rebuild for the next start? It only runs when the service is restarted and takes a few minutes depending on the amount of data. Meanwhile SignalReport shows a notice page.",
+  "dbmaint.requested": "Scheduled. The rebuild runs at the next start of the service.",
+  "dbmaint.cancelled": "Scheduled rebuild cancelled.",
+  "api.rebuildRequestFailed": "The rebuild could not be scheduled (data directory not writable?).",
+  "maintenance.title": "The database is being rebuilt",
+  "maintenance.reasonRequested": "A rebuild of the database was scheduled and is running now.",
+  "maintenance.reasonLegacy": "The database dates from an older program version and is being transferred once into a fresh, compact file.",
+  "maintenance.info": "SignalReport starts by itself afterwards. No measurements take place in the meantime. This page reloads every 5 seconds.",
+  "maintenance.elapsed": "Running for",
+  "maintenance.progress": "Progress",
+  "maintenance.keep": "The previous files are not deleted; afterwards they are in the “quarantine” folder of the data directory."
 }

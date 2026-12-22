@@ -497,6 +497,16 @@ public class HtmlPageRenderer
                             </div>
                         </div>
 
+                        <div style="background:var(--bg-card); padding:20px; border-radius:8px; margin:20px 0;">
+                            <h3>🗄️ {{dbmaint.title}}</h3>
+                            <p style="color:var(--color-text-secondary); font-size:0.9em; margin-top:5px;">{{dbmaint.description}}</p>
+                            <div id="dbmaint-status" style="margin-top:12px; font-size:0.9em; color:var(--color-text-secondary);"></div>
+                            <div style="margin-top:15px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                                <button type="button" id="dbmaint-request" class="btn btn-secondary admin-only" style="padding:6px 12px;" onclick="toggleDatabaseRebuild()">🔁 <span id="dbmaint-request-label">{{dbmaint.request}}</span></button>
+                                <span id="dbmaint-result" style="font-size:0.9em;"></span>
+                            </div>
+                        </div>
+
                         <div style="background:var(--bg-info-box); padding:20px; border-radius:8px; margin:20px 0; border-left:4px solid var(--color-primary);">
                             <h3>🔔 {{push.title}}</h3>
                             <p>{{push.description}}</p>

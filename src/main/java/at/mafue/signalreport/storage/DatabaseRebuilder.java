@@ -49,16 +49,24 @@ import java.util.function.Consumer;
  * Zum Schluss werden die alten Dateien nach {@code quarantine/rebuild_<Zeit>/} verschoben
  * (nie geloescht), die neue Datei als Primary eingesetzt und als Shadow kopiert.
  * <p>
- * Aufrufwege: {@code java -jar signalreport.jar rebuild-db} (manuell, Dienst gestoppt) oder
- * automatisch beim Start, wenn die Marker-Datei {@code <pfad>.REBUILD_REQUIRED} existiert;
- * die setzt {@link H2MeasurementRepository}, sobald ein Lesezugriff im Betrieb an einer
- * Korruption der Primary scheitert.
+ * Aufrufwege: automatisch beim Start (gesteuert von {@code StartupRebuild}, als eigener
+ * Java-Prozess), wenn die Marker-Datei {@code <pfad>.REBUILD_REQUIRED} existiert oder
+ * {@link DatabaseInspector} eine Datei aus der Zeit bis 2.0.1 findet, sowie von Hand mit
+ * {@code java -jar signalreport.jar rebuild-db} (Dienst gestoppt). Die Marker-Datei setzt
+ * {@link H2MeasurementRepository}, sobald ein Lesezugriff im Betrieb an einer Korruption der
+ * Primary scheitert, oder der Admin ueber die Einstellungen.
+ * <p>
+ * Waehrend des Dateitauschs liegt {@code <pfad>.REBUILD_SWAPPING} vor; der Prozess darf dann
+ * nicht abgebrochen werden. Wird er es doch (Stromausfall), fuehrt
+ * {@link #completeInterruptedSwap(String, Consumer)} den Tausch beim naechsten Start zu Ende.
  */
 public class DatabaseRebuilder
 {
     private static final Logger logger = LoggerFactory.getLogger(DatabaseRebuilder.class);
 
     public static final String MARKER_SUFFIX = ".REBUILD_REQUIRED";
+    public static final String FAILED_SUFFIX = ".REBUILD_FAILED";
+    public static final String SWAPPING_SUFFIX = ".REBUILD_SWAPPING";
     private static final String READ_ONLY_SUFFIX =
             ";ACCESS_MODE_DATA=r;IFEXISTS=TRUE;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE";
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
@@ -193,13 +201,160 @@ public class DatabaseRebuilder
             {
             String line = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) + " " + reason
                     + System.lineSeparator();
-            Files.writeString(Paths.get(dbPath + ".REBUILD_FAILED"), line, StandardCharsets.UTF_8,
+            Files.writeString(failedFile(dbPath), line, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             } catch (IOException e)
             {
             logger.warn("REBUILD_FAILED-Datei konnte nicht geschrieben werden: {}", e.getMessage());
             }
         clearRequest(dbPath);
+    }
+
+    public static Path failedFile(String dbPath)
+    {
+        return Paths.get(dbPath + FAILED_SUFFIX);
+    }
+
+    /** true, wenn der letzte automatische Neuaufbau fehlgeschlagen ist (kein neuer Versuch von selbst). */
+    public static boolean hasFailed(String dbPath)
+    {
+        return Files.exists(failedFile(dbPath));
+    }
+
+    public static void clearFailed(String dbPath)
+    {
+        deleteQuietly(failedFile(dbPath));
+    }
+
+    /** Grund des vorgemerkten Neuaufbaus (letzte Zeile der Marker-Datei), sonst leer. */
+    public static String requestReason(String dbPath)
+    {
+        return lastLine(markerFile(dbPath));
+    }
+
+    /** Grund des letzten Fehlschlags (letzte Zeile der REBUILD_FAILED-Datei), sonst leer. */
+    public static String failureReason(String dbPath)
+    {
+        return lastLine(failedFile(dbPath));
+    }
+
+    private static String lastLine(Path file)
+    {
+        try
+            {
+            if (!Files.exists(file))
+                {
+                return "";
+                }
+            String last = "";
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8))
+                {
+                if (!line.isBlank()) last = line.trim();
+                }
+            return last;
+            } catch (IOException e)
+            {
+            return "";
+            }
+    }
+
+    public static Path swappingFile(String dbPath)
+    {
+        return Paths.get(dbPath + SWAPPING_SUFFIX);
+    }
+
+    /** true, solange ein Neuaufbau gerade die Dateien tauscht (dann nicht abbrechen). */
+    public static boolean isSwapping(String dbPath)
+    {
+        return Files.exists(swappingFile(dbPath));
+    }
+
+    /** Juengster Neuaufbau-Bericht im Datenbank-Ordner, oder null. */
+    public static Path latestReport(String dbPath)
+    {
+        Path primary = Paths.get(dbPath + ".mv.db").toAbsolutePath();
+        Path dir = primary.getParent();
+        String prefix = primary.getFileName().toString().replace(".mv.db", "") + "_rebuild-report_";
+        if (dir == null || !Files.isDirectory(dir))
+            {
+            return null;
+            }
+        try (java.util.stream.Stream<Path> files = Files.list(dir))
+            {
+            return files.filter(p -> p.getFileName().toString().startsWith(prefix))
+                    .max(Comparator.comparing(p -> p.getFileName().toString()))
+                    .orElse(null);
+            } catch (IOException e)
+            {
+            return null;
+            }
+    }
+
+    /**
+     * Fuehrt einen unterbrochenen Dateitausch zu Ende. Erkennbar an drei Dingen zugleich: die
+     * Tausch-Markierung {@code <pfad>.REBUILD_SWAPPING} liegt vor, die Primary fehlt und die neue
+     * Datei {@code <pfad>-rebuild.mv.db} ist da. Die Markierung wird erst geschrieben, wenn die
+     * neue Datei fertig und kompaktiert ist; ohne sie koennte eine Zieldatei halb geschrieben sein
+     * (abgebrochener Neuaufbau) und wird deshalb nie eingesetzt. Eine noch vorhandene alte Shadow
+     * wandert in die Quarantaene, die neue Datei wird Primary und Shadow. Ohne diesen Schritt
+     * wuerde der naechste Start eine leere Datenbank anlegen.
+     *
+     * @return true, wenn ein Tausch zu Ende gefuehrt wurde
+     */
+    public static boolean completeInterruptedSwap(String dbPath, Consumer<String> log)
+    {
+        Path primaryFile = Paths.get(dbPath + ".mv.db");
+        Path shadowFile = Paths.get(dbPath + "-shadow.mv.db");
+        Path targetFile = Paths.get(dbPath + "-rebuild.mv.db");
+        if (!isSwapping(dbPath))
+            {
+            return false;
+            }
+        if (Files.exists(primaryFile) || !Files.exists(targetFile))
+            {
+            deleteQuietly(swappingFile(dbPath));   // verwaiste Markierung (Abbruch vor dem ersten Verschieben)
+            return false;
+            }
+        Consumer<String> out = log != null ? log : s -> {};
+        try
+            {
+            Path dir = primaryFile.toAbsolutePath().getParent();
+            if (Files.exists(shadowFile))
+                {
+                Path quarantine = dir.resolve("quarantine")
+                        .resolve("rebuild_" + LocalDateTime.now().format(STAMP) + "_fortgesetzt");
+                Files.createDirectories(quarantine);
+                moveIfExists(shadowFile, quarantine);
+                moveIfExists(Paths.get(dbPath + "-shadow.trace.db"), quarantine);
+                }
+            Files.move(targetFile, primaryFile);
+            Files.copy(primaryFile, shadowFile, StandardCopyOption.REPLACE_EXISTING);
+            deleteQuietly(swappingFile(dbPath));
+            clearRequest(dbPath);
+            clearFailed(dbPath);
+            out.accept("Unterbrochener Dateitausch eines Neuaufbaus zu Ende gefuehrt: " + primaryFile.toAbsolutePath());
+            return true;
+            } catch (IOException e)
+            {
+            out.accept("Unterbrochener Dateitausch konnte nicht zu Ende gefuehrt werden: " + e.getMessage()
+                    + " (neue Datei: " + targetFile.toAbsolutePath() + ")");
+            return false;
+            }
+    }
+
+    /**
+     * Entfernt eine liegengebliebene, unfertige Zieldatei {@code <pfad>-rebuild.mv.db} nach einem
+     * abgebrochenen oder abgestuerzten Neuaufbau. Nicht, solange die Tausch-Markierung liegt: Dann
+     * ist die Zieldatei fertig und {@link #completeInterruptedSwap(String, Consumer)} braucht sie.
+     */
+    public static void discardUnfinishedTarget(String dbPath)
+    {
+        if (isSwapping(dbPath))
+            {
+            return;
+            }
+        deleteQuietly(Paths.get(dbPath + "-rebuild.mv.db"));
+        deleteQuietly(Paths.get(dbPath + "-rebuild.trace.db"));
     }
 
     // ========================================================================
@@ -283,6 +438,7 @@ public class DatabaseRebuilder
         if (swap)
             {
             swapFiles(primaryFile, shadowFile, targetFile, stamp, report);
+            clearFailed(dbPath);
             } else
             {
             report.newFile = targetFile.toAbsolutePath();
@@ -742,12 +898,16 @@ public class DatabaseRebuilder
         try
             {
             Files.createDirectories(quarantine);
+            // Ab hier nicht mehr abbrechen: die Markierung sagt das dem aufrufenden Prozess.
+            Files.writeString(swappingFile(dbPath), stamp + System.lineSeparator(), StandardCharsets.UTF_8);
+            progress.accept("Tausche die Dateien aus...");
             moveIfExists(primaryFile, quarantine);
             moveIfExists(shadowFile, quarantine);
             moveIfExists(Paths.get(dbPath + ".trace.db"), quarantine);
             moveIfExists(Paths.get(dbPath + "-shadow.trace.db"), quarantine);
             Files.move(targetFile, primaryFile);
             Files.copy(primaryFile, shadowFile, StandardCopyOption.REPLACE_EXISTING);
+            deleteQuietly(swappingFile(dbPath));
             report.quarantineDir = quarantine;
             report.swapped = true;
             progress.accept("Alte Dateien verschoben nach " + quarantine);

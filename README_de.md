@@ -5,8 +5,8 @@
 <p align="center">
   <a href="https://openjdk.org/"><img src="https://img.shields.io/badge/Java-21+-007396?logo=java" alt="Java 21+"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT"></a>
-  <a href="https://junit.org/"><img src="https://img.shields.io/badge/Tests-245%20passing-brightgreen" alt="JUnit Tests"></a>
-  <img src="https://img.shields.io/badge/version-2.4.0-blue" alt="Version 2.4.0">
+  <a href="https://junit.org/"><img src="https://img.shields.io/badge/Tests-278%20passing-brightgreen" alt="JUnit Tests"></a>
+  <img src="https://img.shields.io/badge/version-2.5.0-blue" alt="Version 2.5.0">
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@ Ein professionelles, Open-Source Monitoring-Tool zur kontinuierlichen Überwachu
 | **Visualisierung** | 📊 Live-Charts mit Chart.js<br>📋 Mess-Tabelle pro Messzyklus (aufklappbar)<br>🌡️ Heatmap pro Stunde (aus den verdichteten Stundenwerten)<br>🖥️ Web-Oberfläche (responsiv)<br>🔔 Browser-Push bei Ausfällen/Hoher Latenz |
 | **Berichte** | 📄 PDF-Export (24h/7 Tage/12 Monate; Zeiträume über 7 Tage werden aus den Stundenwerten gerechnet und sind auch bei Jahren an Daten in Sekunden fertig)<br>📈 3 Charts (PING/DNS/HTTP) mit Ziel-Änderungs-Markierung<br>🏆 Top 10 schlechteste Messungen (in langen Berichten: schlechteste Stunden)<br>⚠️ Verbindungsausfall-Analyse<br>📤 CSV-Export: Zeitraum gefiltert, alle Rohdaten als ZIP (gestreamt), Stundenwerte als CSV |
 | **Sicherheit** | 🔐 Setup-Wizard (Web-basiert, keine CLI, läuft nur einmal)<br>🔑 Challenge-Response-Authentifizierung (SHA-256)<br>👥 Admin/User-Rollen, vom Server durchgesetzt: User lesen, laden Berichte und Exporte, starten DNS-Benchmark und „Jetzt prüfen"; Einstellungen ändert nur der Admin (sonst HTTP 403)<br>🛡️ Passwort wird nie im Klartext übertragen |
-| **Datensicherheit** | 🛟 Twin-Datenbank (gespiegelte Schreibvorgänge)<br>🩺 Selbstheilung: Trifft ein Lesezugriff auf eine defekte Seite, weicht er auf den Zwilling aus und merkt einen Neuaufbau vor; der Neuaufbau vereinigt beide Dateien in eine frische, kompakte Datenbank (automatisch beim nächsten Start oder auf Wunsch per `dbrebuild.bat` / `dbrebuild.sh`)<br>⚡ Eine Transaktion pro Messrunde, laufende H2-Hintergrund-Kompaktierung<br>🛑 Geordneter Stopp (`signalreport.jar stop`, vom Windows-Dienst genutzt) schließt beide Datenbanken sauber |
+| **Datensicherheit** | 🛟 Twin-Datenbank (gespiegelte Schreibvorgänge)<br>🩺 Selbstheilung: Trifft ein Lesezugriff auf eine defekte Seite, weicht er auf den Zwilling aus und merkt einen Neuaufbau vor; der Neuaufbau vereinigt beide Dateien in eine frische, kompakte Datenbank (das erledigt SignalReport selbst beim nächsten Start, solange erscheint eine Hinweisseite; ein Admin kann ihn auch in den Einstellungen vormerken)<br>⚡ Eine Transaktion pro Messrunde, laufende H2-Hintergrund-Kompaktierung<br>🛑 Geordneter Stopp (`signalreport.jar stop`, vom Windows-Dienst genutzt) schließt beide Datenbanken sauber |
 | **Daten-Aufbereitung** | 🗜️ Stundenverdichtung: Anzahl, Min / Durchschnitt / Median / 95. Perzentil / Max und Jitter je Stunde, Typ und Ziel (`measurement_hourly`)<br>🧹 Aufbewahrung: unauffällige Rohmessungen, die älter als 90 Tage sind (einstellbar, 0 = nie), werden entfernt; fehlgeschlagene Messungen, das jeweilige Ausfall-Ende, ausgenommene Messungen und Wartungs-Marker bleiben immer erhalten<br>🕒 Aufwendige Schritte nur im Zeitfenster (Standard 03:00–05:00 oder im Maintenance-Fenster); der leichte Stundenschritt läuft laufend; „Jetzt ausführen"-Knopf mit Fortschritt und Status in den Einstellungen<br>🧵 Läuft auf eigenen Datenbankverbindungen mit kurzen Pausen, Messungen und Web-Oberfläche warten nie dahinter |
 | **Mehrsprachigkeit** | 🌐 9 Sprachen: Deutsch, English, Français, Italiano, Español, Português, Türkçe, Polski, Українська<br>🔤 Gilt für Web-UI, PDF-Berichte und CSV-Exporte<br>🎛️ Sprachwahl im Setup-Wizard und in den Einstellungen<br>📂 Erweiterbar ohne Neukompilieren: eigene Sprachdatei in `./lang/` ablegen |
 | **Konfiguration** | ⚙️ Dynamische Messziele (Ping/DNS/HTTP)<br>🌍 DNS-Benchmark: mitgelieferte Liste öffentlicher Resolver weltweit, mit jedem Update aktualisiert; mitgelieferte Server lassen sich abwählen<br>🧪 Eigene DNS-Server (z. B. Router oder Provider), wahlweise im großen Lauf oder einzeln mit „Nur eigene testen"<br>👤 Benutzer-Info (Provider/Kundennummer für Berichte) |
@@ -86,10 +86,15 @@ Für den Dauerbetrieb (auch ohne angemeldeten Benutzer) kann SignalReport als Hi
 Die Deinstallation fragt, was **behalten** werden soll: nichts, die Konfiguration (`config.json`), die Datenbank (deine gesammelten Messdaten) oder beides.
 
 ### Datenbank-Neuaufbau (Reparatur und Kompaktierung)
-- **Windows**: `dbrebuild.bat` Rechtsklick → als Administrator ausführen
-- **macOS/Linux**: `sudo bash dbrebuild.sh` (im Terminal)
+Das erledigt SignalReport selbst; die eigenen Skripte `dbrebuild.bat` / `dbrebuild.sh` (bis 2.4.0) gibt es nicht mehr. Bei jedem Start prüft das Programm, bevor es die Datenbank öffnet, ob ein Neuaufbau ansteht:
 
-Stoppt den Dienst, baut die Datenbank aus Primary und Shadow in eine frische, kompakte Datei neu auf (Vereinigung beider, Tag für Tag; eine in der einen Datei unlesbare Seite wird durch die andere abgedeckt), verschiebt die alten Dateien nach `data/quarantine/rebuild_<Zeit>/` und startet den Dienst wieder. Ein Bericht liegt danach unter `data/signalreport_rebuild-report_<Zeit>.txt`. SignalReport macht das auch von selbst beim nächsten Start, wenn ein Lesezugriff im Betrieb auf eine defekte Seite trifft.
+- **nach einem Lesefehler** – ein Lesezugriff ist im Betrieb auf eine defekte Seite getroffen und hat den Neuaufbau vorgemerkt,
+- **auf Wunsch** – ein Admin hat in der Einstellungs-Karte „Datenbank" auf „Beim nächsten Start neu aufbauen" geklickt und den Dienst danach neu gestartet,
+- **alte Datei** – eine Datenbank-Datei ab 250 MB, die zuletzt von Version 2.0.1 oder älter geschrieben und nie neu aufgebaut wurde (solche Dateien konnten auf ein Vielfaches ihres Inhalts anwachsen).
+
+Der Neuaufbau läuft vor dem normalen Start in einem eigenen Java-Prozess: Er vereinigt Primary und Shadow in eine frische, kompakte Datei (Vereinigung beider, Tag für Tag; eine in der einen Datei unlesbare Seite wird durch die andere abgedeckt), verschiebt die alten Dateien nach `data/quarantine/rebuild_<Zeit>/` und schreibt einen Bericht nach `data/signalreport_rebuild-report_<Zeit>.txt`. Solange zeigt die Web-Adresse statt der Oberfläche die Hinweisseite „Datenbank wird neu aufgebaut", und es finden keine Messungen statt; danach startet SignalReport wie gewohnt. Scheitert der Neuaufbau, startet SignalReport mit den vorhandenen Dateien, zeigt den Fehlschlag in der Einstellungs-Karte und versucht es nicht von selbst erneut. Den Dienst während eines Neuaufbaus zu stoppen ist ungefährlich: Die alten Dateien bleiben unberührt, der nächste Start versucht es wieder.
+
+Von der Kommandozeile gibt es denselben Neuaufbau bei gestopptem Dienst, ausgeführt im Datenverzeichnis: `java -XX:TieredStopAtLevel=1 -jar signalreport.jar rebuild-db` (die Option umgeht einen JIT-Compiler-Absturz, der mit JDK 26 aufgetreten ist; der eingebaute Neuaufbau setzt sie selbst).
 
 ### Daten-Aufbereitung (Stundenwerte und Aufbewahrung)
 Sobald eine Stunde vorbei ist, verdichtet SignalReport seine Rohmessungen zu Stundenwerten und nutzt sie für die Heatmap, für Berichte über mehr als 7 Tage und für den Stundenwerte-CSV-Export. Rohmessungen, die älter als die Aufbewahrungsfrist (Standard 90 Tage) und unauffällig sind (erfolgreich, auf eine erfolgreiche folgend), werden gelöscht; jede fehlgeschlagene Messung, das Ende jedes Ausfalls, ausgenommene Messungen und Wartungs-Marker bleiben für immer. Die aufwendigen Schritte (Nachholen der Historie, Löschen) laufen nur im eingestellten Zeitfenster – standardmäßig 03:00–05:00, wahlweise im Maintenance-Fenster. Eingestellt wird alles in der Einstellungs-Karte „Daten-Aufbereitung", die auch den aktuellen Stand zeigt und „Jetzt ausführen" anbietet (5 Minuten Abkühlphase). Nach einem Update von einer älteren Version verdichtet der erste Lauf die gesamte Historie; bei Monaten an Daten dauert das eine Weile und wird im nächsten Fenster einfach fortgesetzt, falls es nicht fertig wird.
@@ -191,19 +196,21 @@ signalreport/
 │   ├── SignalReportApp.java              # Hauptklasse (Entry Point, Messschleife, geordneter Stopp)
 │   ├── StopCommand.java                  # "signalreport.jar stop": bittet die laufende Instanz um sauberes Herunterfahren
 │   ├── RebuildCommand.java               # "signalreport.jar rebuild-db": baut die Datenbank aus Primary + Shadow neu auf
+│   ├── StartupRebuild.java               # Prüfung vor dem Öffnen der Datenbank: Neuaufbau fällig? Führt ihn mit Hinweisseite aus
+│   ├── RebuildProcess.java               # Führt den Neuaufbau als eigenen Java-Prozess aus
 │   ├── ServiceReachabilityScheduler.java # Langsamer Dienst-Erreichbarkeits-Lauf + Leitungs-Gate
 │   ├── DataPrepScheduler.java            # Daten-Aufbereitung im Hintergrund: Stundenverdichtung, Rückstand + Aufbewahrung im Zeitfenster
 │   ├── config/                           # Schlankes Config + eine Datei je Bereich (Measurement, Gateway, ServiceReachability, DataPrep, DnsBenchmark, …), BuiltinCatalog
 │   ├── measurement/                      # Measurer-Interface + Ping/Dns/Http, Measurement, DnsBenchmark
 │   ├── network/                          # GatewayDiscovery (Traceroute), ServiceReachabilityProbe, NetworkInfo, HostIdentifier
-│   ├── storage/                          # H2MeasurementRepository (Twin-DB, Shadow-Fallback), RollupService (Stundenwerte + Aufbewahrung), DatabaseRebuilder + DTOs
+│   ├── storage/                          # H2MeasurementRepository (Twin-DB, Shadow-Fallback), RollupService (Stundenwerte + Aufbewahrung), DatabaseRebuilder + DTOs, DatabaseInspector
 │   ├── report/                           # ReliabilityReport, ConnectivityAssessment, ServiceReachabilityAssessment/Report, PdfReportGenerator
-│   ├── web/                              # WebServer (Javalin-Orchestrator), AccessControl (Anmeldepflicht + Admin-Rechte), SessionManager
-│   │   ├── view/                         #   HtmlPageRenderer, SetupPageRenderer, LoginPageRenderer
-│   │   └── api/                          #   12 Routen-Registrare (Measurement, Reliability, ServiceReachability, Settings, DataPrep, System, …)
+│   ├── web/                              # WebServer (Javalin-Orchestrator), AccessControl (Anmeldepflicht + Admin-Rechte), SessionManager, MaintenanceServer
+│   │   ├── view/                         #   HtmlPageRenderer, SetupPageRenderer, LoginPageRenderer, MaintenancePageRenderer
+│   │   └── api/                          #   13 Routen-Registrare (Measurement, Reliability, ServiceReachability, Settings, DataPrep, Database, System, …)
 │   ├── i18n/                             # I18n (9 Sprachen, erweiterbar)
 │   └── notification/                     # PushNotificationService
-├── src/test/java/at/mafue/signalreport/  # 34 Testklassen, 245 Tests (spiegeln die Pakete oben)
+├── src/test/java/at/mafue/signalreport/  # 40 Testklassen, 278 Tests (spiegeln die Pakete oben)
 ├── src/main/resources/web/               # Statische Assets: app.css, app.js, Logos, Favicons
 ├── src/main/resources/lang/              # Sprachdateien (de, en, fr, it, es, pt, tr, pl, uk)
 ├── src/main/resources/catalog/           # Mitgelieferte Listen: DNS-Server und Dienste (mit jedem Update aktualisiert)
@@ -212,7 +219,7 @@ signalreport/
 │   ├── diagrams/                         # PlantUML-Diagramme (.puml + .png)
 │   ├── latex/                            # Vollständige LaTeX-Dokumentation
 │   └── screenshots/                      # UI-Screenshots
-├── deployment/                           # Installations-/Update-, Deinstallations- und Datenbank-Neuaufbau-Skripte (Win/Linux/macOS)
+├── deployment/                           # Installations-/Update- und Deinstallations-Skripte (Win/Linux/macOS)
 ├── config.json                           # Auto-generierte Konfiguration
 ├── data/                                 # H2-Twin-Datenbank: Primary + Shadow (gitignored)
 │   └── quarantine/                       # Defekte DB-Dateien zur Nachanalyse

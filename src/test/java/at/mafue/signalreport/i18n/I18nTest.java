@@ -112,6 +112,7 @@ class I18nTest
                 "src/main/java/at/mafue/signalreport/web/view/HtmlPageRenderer.java",
                 "src/main/java/at/mafue/signalreport/web/view/LoginPageRenderer.java",
                 "src/main/java/at/mafue/signalreport/web/view/SetupPageRenderer.java",
+                "src/main/java/at/mafue/signalreport/web/view/MaintenancePageRenderer.java",
                 "src/main/resources/web/app.js"
         };
 

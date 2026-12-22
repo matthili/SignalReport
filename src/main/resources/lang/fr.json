@@ -369,5 +369,26 @@
   "api.dnsEntryIncomplete": "Chaque serveur DNS personnel nécessite un nom et une adresse IP.",
   "api.dnsInvalidAddress": "« {value} » n'est pas une adresse IP valide. Les adresses IPv4 et IPv6 sont autorisées, pas les noms d'hôte.",
   "api.dnsDuplicate": "L'adresse {value} figure deux fois.",
-  "api.dnsIsBuiltin": "Cette adresse figure déjà parmi les serveurs fournis : {value}."
+  "api.dnsIsBuiltin": "Cette adresse figure déjà parmi les serveurs fournis : {value}.",
+
+  "dbmaint.title": "Base de données",
+  "dbmaint.description": "À chaque démarrage, SignalReport vérifie lui-même la base de données : si une reconstruction est programmée ou si le fichier date d'une version jusqu'à 2.0.1, il est transféré dans un fichier neuf et compact avant d'être ouvert. Les anciens fichiers sont conservés dans le dossier « quarantine ». Vous pouvez programmer ici une reconstruction pour le prochain démarrage.",
+  "dbmaint.sizes": "Taille des fichiers : primaire {primary}, miroir {shadow}",
+  "dbmaint.lastRebuild": "Dernière reconstruction",
+  "dbmaint.never": "jamais",
+  "dbmaint.lastFailure": "Échec de la dernière reconstruction",
+  "dbmaint.pending": "Une reconstruction est programmée pour le prochain démarrage.",
+  "dbmaint.request": "Reconstruire au prochain démarrage",
+  "dbmaint.cancel": "Annuler la reconstruction programmée",
+  "dbmaint.confirm": "Programmer une reconstruction pour le prochain démarrage ? Elle ne s'exécute qu'au redémarrage du service et dure quelques minutes selon la quantité de données. Pendant ce temps, SignalReport affiche une page d'information.",
+  "dbmaint.requested": "Programmée. La reconstruction s'exécutera au prochain démarrage du service.",
+  "dbmaint.cancelled": "Reconstruction programmée annulée.",
+  "api.rebuildRequestFailed": "Impossible de programmer la reconstruction (dossier de données non accessible en écriture ?).",
+  "maintenance.title": "La base de données est en cours de reconstruction",
+  "maintenance.reasonRequested": "Une reconstruction de la base de données était programmée et s'exécute maintenant.",
+  "maintenance.reasonLegacy": "La base de données provient d'une ancienne version du programme et est transférée une seule fois dans un fichier neuf et compact.",
+  "maintenance.info": "SignalReport démarrera ensuite de lui-même. Aucune mesure n'a lieu pendant ce temps. Cette page se recharge toutes les 5 secondes.",
+  "maintenance.elapsed": "En cours depuis",
+  "maintenance.progress": "Avancement",
+  "maintenance.keep": "Les anciens fichiers ne sont pas supprimés ; ils se trouveront ensuite dans le dossier « quarantine » du répertoire de données."
 }

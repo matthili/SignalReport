@@ -21,7 +21,8 @@ import java.util.List;
  *       API-Pfade mit 401, Seiten leiten zur Login-Seite um.</li>
  *   <li><b>Admin-Rechte</b>: Die Endpunkte in {@link #ADMIN_ONLY} (Einstellungen aendern,
  *       eigene DNS-Server verwalten, Ausfaelle aus der Wertung nehmen, Daten-Aufbereitung
- *       starten) darf nur eine Admin-Session aufrufen, eine User-Session bekommt 403. Lesen,
+ *       starten, Datenbank-Neuaufbau vormerken) darf nur eine Admin-Session aufrufen, eine
+ *       User-Session bekommt 403. Lesen,
  *       Berichte, Exporte, DNS-Benchmark, "Dienste jetzt pruefen" und der Dark-Mode-Schalter
  *       bleiben fuer User erlaubt.</li>
  * </ol>
@@ -57,7 +58,9 @@ public final class AccessControl
             // Eigene DNS-Server und ausgeblendete mitgelieferte (der Benchmark selbst bleibt fuer User erlaubt)
             new Endpoint(HandlerType.POST, "/api/dns/settings"),
             new Endpoint(HandlerType.POST, "/api/outages/exclude"),
-            new Endpoint(HandlerType.POST, "/api/dataprep/run-now"));
+            new Endpoint(HandlerType.POST, "/api/dataprep/run-now"),
+            // Neuaufbau der Datenbank fuer den naechsten Start vormerken oder zuruecknehmen
+            new Endpoint(HandlerType.POST, "/api/database/rebuild-request"));
 
     private AccessControl()
     {

@@ -369,5 +369,26 @@
   "api.dnsEntryIncomplete": "Ogni server DNS personale richiede un nome e un indirizzo IP.",
   "api.dnsInvalidAddress": "«{value}» non è un indirizzo IP valido. Sono ammessi indirizzi IPv4 e IPv6, non nomi host.",
   "api.dnsDuplicate": "L'indirizzo {value} è inserito due volte.",
-  "api.dnsIsBuiltin": "Questo indirizzo è già presente tra i server inclusi: {value}."
+  "api.dnsIsBuiltin": "Questo indirizzo è già presente tra i server inclusi: {value}.",
+
+  "dbmaint.title": "Database",
+  "dbmaint.description": "A ogni avvio SignalReport controlla da sé il database: se è prevista una ricostruzione o il file risale a una versione fino alla 2.0.1, viene trasferito in un file nuovo e compatto prima di essere aperto. I vecchi file restano nella cartella «quarantine». Qui puoi prevedere una ricostruzione per il prossimo avvio.",
+  "dbmaint.sizes": "Dimensione dei file: primario {primary}, copia {shadow}",
+  "dbmaint.lastRebuild": "Ultima ricostruzione",
+  "dbmaint.never": "mai",
+  "dbmaint.lastFailure": "Ultima ricostruzione non riuscita",
+  "dbmaint.pending": "È prevista una ricostruzione al prossimo avvio.",
+  "dbmaint.request": "Ricostruisci al prossimo avvio",
+  "dbmaint.cancel": "Annulla la ricostruzione prevista",
+  "dbmaint.confirm": "Prevedere una ricostruzione per il prossimo avvio? Viene eseguita solo al riavvio del servizio e dura alcuni minuti a seconda della quantità di dati. Nel frattempo SignalReport mostra una pagina di avviso.",
+  "dbmaint.requested": "Prevista. La ricostruzione verrà eseguita al prossimo avvio del servizio.",
+  "dbmaint.cancelled": "Ricostruzione prevista annullata.",
+  "api.rebuildRequestFailed": "Impossibile prevedere la ricostruzione (cartella dei dati non scrivibile?).",
+  "maintenance.title": "Il database è in fase di ricostruzione",
+  "maintenance.reasonRequested": "Era prevista una ricostruzione del database, ora in corso.",
+  "maintenance.reasonLegacy": "Il database risale a una versione precedente del programma e viene trasferito una sola volta in un file nuovo e compatto.",
+  "maintenance.info": "Al termine SignalReport si avvia da solo. Nel frattempo non vengono eseguite misurazioni. Questa pagina si ricarica ogni 5 secondi.",
+  "maintenance.elapsed": "In corso da",
+  "maintenance.progress": "Stato",
+  "maintenance.keep": "I file precedenti non vengono eliminati; al termine si trovano nella cartella «quarantine» della cartella dei dati."
 }

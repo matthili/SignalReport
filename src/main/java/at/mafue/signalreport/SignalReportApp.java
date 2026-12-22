@@ -113,6 +113,18 @@ public class SignalReportApp
         DnsMeasurer dnsMeasurer = new DnsMeasurer();
         HttpMeasurer httpMeasurer = new HttpMeasurer();
 
+        // Vor dem Oeffnen pruefen, ob die Datenbank neu aufgebaut werden muss (vorgemerkt, oder
+        // Datei aus der Zeit bis 2.0.1). Der Neuaufbau laeuft als eigener Java-Prozess; solange
+        // zeigt ein Uebergangs-Webserver auf dem normalen Port eine Hinweisseite.
+        StartupRebuild.Result rebuild = new StartupRebuild(config.getDatabase().getPath(),
+                config.getWebserver().getPort()).runIfNeeded();
+        if (rebuild.stopRequested())
+            {
+            logger.info("Stopp waehrend des Datenbank-Neuaufbaus angefordert – beende, ohne zu starten.");
+            System.exit(0);
+            return;
+            }
+
         // Datenbank initialisieren (Twin-DB: Primary + Shadow mit Auto-Recovery)
         H2MeasurementRepository repo = new H2MeasurementRepository(config.getDatabase().getPath());
 

@@ -369,5 +369,26 @@
   "api.dnsEntryIncomplete": "Cada servidor DNS propio necesita un nombre y una dirección IP.",
   "api.dnsInvalidAddress": "«{value}» no es una dirección IP válida. Se admiten direcciones IPv4 e IPv6, no nombres de host.",
   "api.dnsDuplicate": "La dirección {value} figura dos veces.",
-  "api.dnsIsBuiltin": "Esta dirección ya figura entre los servidores incluidos: {value}."
+  "api.dnsIsBuiltin": "Esta dirección ya figura entre los servidores incluidos: {value}.",
+
+  "dbmaint.title": "Base de datos",
+  "dbmaint.description": "En cada inicio SignalReport comprueba por sí mismo la base de datos: si hay una reconstrucción programada o el archivo procede de una versión hasta la 2.0.1, se traslada a un archivo nuevo y compacto antes de abrirlo. Los archivos antiguos se conservan en la carpeta «quarantine». Aquí puedes programar una reconstrucción para el próximo inicio.",
+  "dbmaint.sizes": "Tamaño de los archivos: principal {primary}, copia {shadow}",
+  "dbmaint.lastRebuild": "Última reconstrucción",
+  "dbmaint.never": "nunca",
+  "dbmaint.lastFailure": "La última reconstrucción falló",
+  "dbmaint.pending": "Hay una reconstrucción programada para el próximo inicio.",
+  "dbmaint.request": "Reconstruir en el próximo inicio",
+  "dbmaint.cancel": "Cancelar la reconstrucción programada",
+  "dbmaint.confirm": "¿Programar una reconstrucción para el próximo inicio? Solo se ejecuta al reiniciar el servicio y tarda unos minutos según la cantidad de datos. Mientras tanto SignalReport muestra una página de aviso.",
+  "dbmaint.requested": "Programada. La reconstrucción se ejecutará en el próximo inicio del servicio.",
+  "dbmaint.cancelled": "Reconstrucción programada cancelada.",
+  "api.rebuildRequestFailed": "No se pudo programar la reconstrucción (¿carpeta de datos sin permiso de escritura?).",
+  "maintenance.title": "La base de datos se está reconstruyendo",
+  "maintenance.reasonRequested": "Había una reconstrucción de la base de datos programada y se está ejecutando ahora.",
+  "maintenance.reasonLegacy": "La base de datos procede de una versión anterior del programa y se traslada una sola vez a un archivo nuevo y compacto.",
+  "maintenance.info": "Después SignalReport se inicia por sí solo. Mientras tanto no se realizan mediciones. Esta página se recarga cada 5 segundos.",
+  "maintenance.elapsed": "En curso desde hace",
+  "maintenance.progress": "Estado",
+  "maintenance.keep": "Los archivos anteriores no se eliminan; después quedan en la carpeta «quarantine» del directorio de datos."
 }

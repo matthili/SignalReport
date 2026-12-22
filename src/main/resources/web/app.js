@@ -925,6 +925,7 @@ function loadConfig() {
             document.getElementById('dataprep-retention').value = dp.retentionDays ?? 90;
             syncDataPrepControls();
             loadDataPrepStatus();
+            loadDatabaseStatus();
 
             // Push-Einstellungen laden
             fetch('/api/push/settings')
@@ -1037,6 +1038,68 @@ function runDataPrepNow() {
             setTimeout(loadDataPrepStatus, 3000);
         })
         .catch(error => { out.textContent = I18N['common.error'] + ': ' + error.message; })
+        .finally(() => { btn.disabled = false; });
+}
+
+// ===== Datenbank: Dateigroessen und Neuaufbau beim naechsten Start =====
+// Der Neuaufbau laeuft nie im Betrieb, sondern beim naechsten Start vor dem Oeffnen der
+// Datenbank; hier wird er nur vorgemerkt oder die Vormerkung zurueckgenommen.
+let dbRebuildRequested = false;
+
+// Dezimale Einheiten (1 MB = 1.000.000 Byte) wie im Neuaufbau-Bericht und im Log
+function formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    const one = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+    if (n >= 1e9) return (n / 1e9).toLocaleString(LOCALE, one) + ' GB';
+    if (n >= 1e6) return (n / 1e6).toLocaleString(LOCALE, one) + ' MB';
+    return Math.round(n / 1e3).toLocaleString(LOCALE) + ' KB';
+}
+
+function renderDatabaseStatus(s) {
+    dbRebuildRequested = !!s.rebuildRequested;
+    const lines = [];
+    lines.push(I18N['dbmaint.sizes'].replace('{primary}', formatBytes(s.primaryBytes)).replace('{shadow}', formatBytes(s.shadowBytes)));
+    lines.push(I18N['dbmaint.lastRebuild'] + ': ' + (s.lastRebuildEpoch ? formatEpochSeconds(s.lastRebuildEpoch) : I18N['dbmaint.never']));
+    if (s.lastFailure) lines.push('⚠️ ' + I18N['dbmaint.lastFailure']
+        + (s.lastFailureEpoch ? ' (' + formatEpochSeconds(s.lastFailureEpoch) + ')' : '') + ': ' + s.lastFailure);
+    if (dbRebuildRequested) lines.push('⏳ ' + I18N['dbmaint.pending']);
+    // Per textContent: der Fehlschlag-Text enthaelt Dateipfade und Fehlermeldungen
+    const box = document.getElementById('dbmaint-status');
+    box.innerHTML = '';
+    lines.forEach(text => {
+        const div = document.createElement('div');
+        div.textContent = text;
+        box.appendChild(div);
+    });
+    document.getElementById('dbmaint-request-label').textContent = I18N[dbRebuildRequested ? 'dbmaint.cancel' : 'dbmaint.request'];
+}
+
+function loadDatabaseStatus() {
+    fetch('/api/database/status')
+        .then(checkResponse)
+        .then(response => response.json())
+        .then(renderDatabaseStatus)
+        .catch(error => console.error('Datenbank-Status-Fehler:', error));
+}
+
+function toggleDatabaseRebuild() {
+    const want = !dbRebuildRequested;
+    if (want && !confirm(I18N['dbmaint.confirm'])) return;
+    const btn = document.getElementById('dbmaint-request');
+    const out = document.getElementById('dbmaint-result');
+    btn.disabled = true;
+    fetch('/api/database/rebuild-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requested: want })
+    })
+        .then(checkResponse)
+        .then(response => response.json())
+        .then(s => {
+            renderDatabaseStatus(s);
+            out.textContent = want ? '✅ ' + I18N['dbmaint.requested'] : I18N['dbmaint.cancelled'];
+        })
+        .catch(error => { out.textContent = '❌ ' + I18N['common.error'] + ': ' + error.message; })
         .finally(() => { btn.disabled = false; });
 }
 
@@ -1422,5 +1485,6 @@ setInterval(() => {
         loadIpChanges();
     } else if (activeTab && activeTab.dataset.tab === 'settings') {
         loadDataPrepStatus();
+        loadDatabaseStatus();
     }
 }, 30000);

@@ -46,10 +46,12 @@ Die Anwendung gliedert sich in zehn geschichtete Packages unterhalb von
     (Dienst-Erreichbarkeit) und \texttt{PdfReportGenerator} (OpenPDF + JFreeChart).
   \item[web] \texttt{WebServer} als Javalin-Orchestrator (Setup, Setup-Gating-Filter,
     Registrierung der Routen), \texttt{AccessControl} (Anmeldepflicht und Admin-Rechte,
-    siehe Abschnitt \ref{subsec:rollen}), \texttt{SessionManager} und \texttt{ErrorResponse}.
-  \item[web.view] HTML-Renderer \texttt{HtmlPageRenderer}, \texttt{SetupPageRenderer} und
-    \texttt{LoginPageRenderer}.
-  \item[web.api] Zwölf Routen-Registrare mit je einer statischen
+    siehe Abschnitt \ref{subsec:rollen}), \texttt{SessionManager} und \texttt{ErrorResponse}
+    sowie \texttt{MaintenanceServer}, der Übergangs-Webserver während eines
+    Datenbank-Neuaufbaus beim Start.
+  \item[web.view] HTML-Renderer \texttt{HtmlPageRenderer}, \texttt{SetupPageRenderer},
+    \texttt{LoginPageRenderer} und \texttt{MaintenancePageRenderer} (Hinweisseite zum Neuaufbau).
+  \item[web.api] Dreizehn Routen-Registrare mit je einer statischen
     \texttt{register(app, \dots)}-Methode, darunter \texttt{PageRoutes},
     \texttt{MeasurementRoutes} und \texttt{ReliabilityRoutes}.
   \item[i18n] \texttt{I18n} für die Mehrsprachigkeit (9 Sprachen).
@@ -79,7 +81,7 @@ Besonders hervorzuheben sind:
     ohne bestehenden Code zu ändern (Open/Closed Principle).
   \item Die \textbf{Renderer- und Routen-Aufteilung}: Das HTML-Rendering wurde in
     eigenständige Klassen ausgelagert (Paket \texttt{web.view}), und die Routen wurden
-    nach Domäne in zwölf Registrar-Klassen (Paket \texttt{web.api}) zerlegt. Damit
+    nach Domäne in dreizehn Registrar-Klassen (Paket \texttt{web.api}) zerlegt. Damit
     schrumpfte der \texttt{WebServer} auf einen reinen Orchestrator von ca.\ 130 Zeilen;
     zusätzlich wurden CSS und JavaScript in statische Ressourcen (\texttt{app.css}/\texttt{app.js})
     ausgelagert.
@@ -189,9 +191,79 @@ schleichende Dateischäden:
     Tag für Tag, unlesbare Stunden einer Datei deckt die andere ab) in eine frische, mit
     \texttt{SHUTDOWN COMPACT} kompaktierte Datei, verschiebt die alten Dateien nach
     \texttt{quarantine/rebuild\_<Zeit>/} und setzt die neue als Primary samt Shadow-Kopie ein.
-    Derselbe Neuaufbau ist manuell über \texttt{signalreport.jar rebuild-db} bzw. die
-    Skripte \texttt{dbrebuild.bat}/\texttt{dbrebuild.sh} auslösbar.
+    Wie das Programm diesen Neuaufbau startet und überwacht, beschreibt der folgende Absatz.
 \end{enumerate}
+
+\paragraph{Neuaufbau beim Start.} Seit Version 2.5.0 führt das Programm den Neuaufbau
+selbst aus; die Skripte \texttt{dbrebuild.bat}/\texttt{dbrebuild.sh}, die den Dienst
+stoppten, den Neuaufbau ausführten und den Dienst wieder starteten, sind entfallen. Die
+Klasse \texttt{StartupRebuild} wird in \texttt{SignalReportApp.main} aufgerufen, nachdem die
+Konfiguration geladen ist und bevor das Repository die Datenbank öffnet. Sie entscheidet in
+dieser Reihenfolge:
+
+\begingroup\sloppy
+\begin{enumerate}
+  \item Ein unterbrochener Dateitausch wird zu Ende geführt (Tausch-Markierung vorhanden,
+    Primary fehlt, fertige neue Datei vorhanden).
+  \item Liegt der Marker \texttt{<db>.REBUILD\_REQUIRED} vor, wird neu aufgebaut. Den Marker
+    schreibt ein Korruptions-Lesefehler im Betrieb oder ein Admin über die Einstellungs-Karte
+    \enquote{Datenbank}.
+  \item Liegt \texttt{<db>.REBUILD\_FAILED} vor, gibt es keinen Versuch von selbst.
+  \item \texttt{DatabaseInspector} öffnet jede Datei ab 250\,MB und sucht in
+    \texttt{INFORMATION\_SCHEMA.SETTINGS} nach einem gespeicherten \texttt{WRITE\_DELAY = 0}.
+    Bis 2.0.1 stand \texttt{WRITE\_DELAY=0} in der JDBC-URL; H2 führt URL-Einstellungen als
+    \texttt{SET}-Anweisung aus und speichert diese in der Datei, wo sie stehen bleibt, auch
+    wenn spätere Versionen die Datei ohne den Parameter öffnen. Eine solche Datei wird
+    einmalig neu aufgebaut; die neue Datei entsteht ohne die Einstellung. Geöffnet wird
+    normal und nicht nur lesend, weil eine nur lesend geöffnete H2-Datenbank gespeicherte
+    Einstellungen nicht lädt und das Merkmal dort unsichtbar wäre.
+\end{enumerate}
+\endgroup
+
+\begin{sloppypar}
+Der Neuaufbau läuft als eigener Java-Prozess (Klasse \texttt{RebuildProcess}) mit demselben
+JDK und Arbeitsverzeichnis wie der Dienst:
+\end{sloppypar}
+\begin{quote}
+\texttt{java -XX:TieredStopAtLevel=1 -cp <Klassenpfad> \dots{} rebuild-db}
+\end{quote}
+\begin{sloppypar}
+Das hat zwei Gründe: Die Option beschränkt die JVM auf
+den C1-Compiler und umgeht damit einen Absturz des JIT-Compilers, der mit JDK~26 bei einem
+Neuaufbau aufgetreten ist, und sie lässt sich nur beim Start einer JVM setzen; außerdem
+bleibt der Dienst selbst am Leben, falls dieser Prozess abstürzt, und startet dann mit den
+alten Dateien. Lässt sich kein Prozess starten, läuft der Neuaufbau im Dienst-Prozess.
+Währenddessen belegt \texttt{MaintenanceServer} den normalen Port und beantwortet jede
+Anfrage mit HTTP~503: Seiten mit der Hinweisseite \enquote{Datenbank wird neu aufgebaut}
+(Anlass, bisherige Dauer, letzte Fortschrittsmeldung, lädt sich alle 5\,Sekunden neu),
+API-Pfade mit JSON. Er nimmt auch die lokale Stopp-Anforderung an, sodass
+\texttt{signalreport.jar stop} und der Windows-Dienst das Programm während eines
+Neuaufbaus beenden können.
+\end{sloppypar}
+
+\begin{sloppypar}
+Endet der Neuaufbau-Prozess mit einem Fehler, steht der Fehlschlag in
+\texttt{<db>.REBUILD\_FAILED} (eine Vormerkung ist damit verbraucht), eine unfertige
+Zieldatei wird entfernt und der Dienst startet mit den alten Dateien; die Einstellungs-Karte
+zeigt den Fehlschlag, und erst eine neue Vormerkung führt zu einem weiteren Versuch. Ein
+Stopp vor dem Dateitausch beendet den Neuaufbau-Prozess, die alten Dateien bleiben unberührt
+und der nächste Start versucht es erneut; während der wenigen Sekunden des Tauschs wird
+dessen Ende abgewartet. Den Tausch klammert die Markierung
+\texttt{<db>.REBUILD\_SWAPPING}, die erst geschrieben wird, wenn die neue Datei fertig und
+kompaktiert ist; eine Zieldatei ohne diese Markierung wird nie eingesetzt.
+\end{sloppypar}
+
+\begin{sloppypar}
+Gemessen auf dem Entwicklungsrechner (JDK~25, SSD) mit zwei Dateien von je 1{,}7\,GB, die so
+geschrieben wurden wie bis Version 2.0.1 (1\,000\,000 Zeilen): Prüfung beider Dateien unter
+2\,Sekunden, Hinweisseite 2{,}7\,Sekunden nach dem Start erreichbar, Neuaufbau 18\,Sekunden,
+neue Datei 69{,}9\,MB. Bei zwei gesunden Dateien von je 989\,MB dauert die Prüfung
+0{,}5 bis 0{,}8\,Sekunden. Von der Kommandozeile bleibt der Neuaufbau bei gestopptem Dienst
+verfügbar:
+\end{sloppypar}
+\begin{quote}
+\texttt{java -XX:TieredStopAtLevel=1 -jar signalreport.jar rebuild-db}
+\end{quote}
 
 \paragraph{Fehlerszenarien.} Die Tabelle \ref{tab:twindb-szenarien} dokumentiert das
 Verhalten bei den verschiedenen Krisenfällen:
@@ -215,6 +287,17 @@ Beide DBs korrupt & Extrem unwahrscheinlich (erfordert Filesystem-Schaden) $\to$
 \hline
 Shadow-Korruption zur Laufzeit & Sehr selten; Shadow wird deaktiviert, Primary
   läuft weiter, beim nächsten Neustart wird die Shadow automatisch repariert \\
+\hline
+Datei aus Version bis 2.0.1 (ab 250\,MB) & Wird beim Start erkannt und einmalig neu
+  aufgebaut; solange erscheint die Hinweisseite, die alten Dateien liegen danach in der
+  Quarantäne \\
+\hline
+Neuaufbau scheitert oder der Prozess stürzt ab & Der Dienst startet mit den alten Dateien,
+  der Fehlschlag steht in den Einstellungen, kein weiterer Versuch ohne neue Vormerkung \\
+\hline
+Stopp während des Neuaufbaus & Vor dem Dateitausch: Abbruch, alte Dateien unberührt, der
+  nächste Start versucht es erneut. Während des Tauschs: sein Ende wird abgewartet; ein
+  dennoch unterbrochener Tausch wird beim nächsten Start zu Ende geführt \\
 \hline
 \end{tabular}
 \caption{Twin-DB-Verhalten bei Korruptionsfällen}
@@ -464,7 +547,8 @@ Authentifizierung bleibt alles erlaubt.
   \texttt{POST /api/services/settings} \newline
   \texttt{POST /api/dns/settings} (eigene DNS-Server) \newline
   \texttt{POST /api/outages/exclude} \newline
-  \texttt{POST /api/dataprep/run-now}
+  \texttt{POST /api/dataprep/run-now} \newline
+  \texttt{POST /api/database/rebuild-request}
 & \raggedright
   alle \texttt{GET}-Endpunkte (Messdaten, Statistik, Einstellungen lesen, Status) \newline
   PDF-Bericht und CSV-Exporte \newline

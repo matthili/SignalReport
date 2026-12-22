@@ -40,7 +40,8 @@ class DatabaseRebuilderTest
     void cleanFiles() throws IOException
     {
         for (String suffix : new String[]{".mv.db", "-shadow.mv.db", "-rebuild.mv.db", ".trace.db",
-                "-shadow.trace.db", "-rebuild.trace.db", DatabaseRebuilder.MARKER_SUFFIX})
+                "-shadow.trace.db", "-rebuild.trace.db", DatabaseRebuilder.MARKER_SUFFIX,
+                DatabaseRebuilder.FAILED_SUFFIX, DatabaseRebuilder.SWAPPING_SUFFIX})
             {
             Files.deleteIfExists(Paths.get(BASE + suffix));
             }
@@ -188,6 +189,123 @@ class DatabaseRebuilderTest
             restarted.close();
             }
         assertTrue(Files.exists(Paths.get("./data/quarantine")), "alte Dateien liegen in der Quarantaene");
+    }
+
+    @Test
+    void testSuccessfulRebuildClearsFailureAndSwapMarker() throws Exception
+    {
+        H2MeasurementRepository repo = new H2MeasurementRepository(BASE);
+        repo.saveAll(List.of(row(T0, "8.8.8.8", "PING", true)));
+        repo.close();
+        DatabaseRebuilder.markFailed(BASE, "frueherer Fehlschlag");
+        assertTrue(DatabaseRebuilder.hasFailed(BASE));
+        assertTrue(DatabaseRebuilder.failureReason(BASE).endsWith("frueherer Fehlschlag"), DatabaseRebuilder.failureReason(BASE));
+        assertNull(DatabaseRebuilder.latestReport(BASE), "noch kein Bericht");
+
+        RebuildReport report = new DatabaseRebuilder(BASE, progress::add).rebuild(true);
+
+        assertTrue(report.swapped);
+        assertFalse(DatabaseRebuilder.hasFailed(BASE), "ein gelungener Neuaufbau raeumt den alten Fehlschlag weg");
+        assertEquals("", DatabaseRebuilder.failureReason(BASE));
+        assertFalse(DatabaseRebuilder.isSwapping(BASE), "die Tausch-Markierung ist nach dem Tausch wieder weg");
+        assertTrue(progress.stream().anyMatch(p -> p.startsWith("Tausche die Dateien aus")), String.join("\n", progress));
+        assertEquals(report.reportFile.getFileName(), DatabaseRebuilder.latestReport(BASE).getFileName());
+    }
+
+    @Test
+    void testRequestReasonIsLastLineOfMarker()
+    {
+        assertEquals("", DatabaseRebuilder.requestReason(BASE));
+        DatabaseRebuilder.requestRebuild(BASE, "erster Grund");
+        DatabaseRebuilder.requestRebuild(BASE, "zweiter Grund");
+        assertTrue(DatabaseRebuilder.requestReason(BASE).endsWith("zweiter Grund"), DatabaseRebuilder.requestReason(BASE));
+        DatabaseRebuilder.clearRequest(BASE);
+        assertEquals("", DatabaseRebuilder.requestReason(BASE));
+    }
+
+    @Test
+    void testInterruptedSwapIsCompletedAtNextStart() throws Exception
+    {
+        // Arrange: fertige neue Datei liegt bereit (wie nach dem Kompaktieren), der Tausch wurde
+        // nach dem Verschieben der alten Primary unterbrochen (Primary fehlt, alte Shadow noch da)
+        H2MeasurementRepository repo = new H2MeasurementRepository(BASE);
+        repo.saveAll(List.of(row(T0, "8.8.8.8", "PING", true), row(T0, "google.com", "DNS", true)));
+        repo.close();
+        new DatabaseRebuilder(BASE, progress::add).rebuild(false);            // erzeugt nur <BASE>-rebuild.mv.db
+        assertTrue(Files.exists(Paths.get(BASE + "-rebuild.mv.db")));
+        Files.delete(Paths.get(BASE + ".mv.db"));                              // "alte Primary ist schon in der Quarantaene"
+        Files.writeString(DatabaseRebuilder.swappingFile(BASE), "unterbrochen");
+        DatabaseRebuilder.requestRebuild(BASE, "war vorgemerkt");
+
+        // Act
+        List<String> log = new ArrayList<>();
+        assertTrue(DatabaseRebuilder.completeInterruptedSwap(BASE, log::add), String.join("\n", log));
+
+        // Assert: neue Datei ist Primary und Shadow, Markierungen weg, alte Shadow in der Quarantaene
+        assertTrue(Files.exists(Paths.get(BASE + ".mv.db")));
+        assertFalse(Files.exists(Paths.get(BASE + "-rebuild.mv.db")));
+        assertEquals(Files.size(Paths.get(BASE + ".mv.db")), Files.size(Paths.get(BASE + "-shadow.mv.db")));
+        assertFalse(DatabaseRebuilder.isSwapping(BASE));
+        assertFalse(DatabaseRebuilder.isRebuildRequested(BASE), "der Neuaufbau ist damit erledigt");
+        try (Stream<Path> dirs = Files.list(Paths.get("./data/quarantine")))
+            {
+            assertTrue(dirs.anyMatch(d -> d.getFileName().toString().endsWith("_fortgesetzt")
+                    && Files.exists(d.resolve("test-rebuild-shadow.mv.db"))), "alte Shadow muss in der Quarantaene liegen");
+            }
+        H2MeasurementRepository reopened = new H2MeasurementRepository(BASE);
+        try
+            {
+            assertEquals(2, reopened.findAll().size(), "die Daten der neuen Datei sind da");
+            } finally
+            {
+            reopened.close();
+            }
+
+        // ohne unterbrochenen Tausch passiert nichts
+        assertFalse(DatabaseRebuilder.completeInterruptedSwap(BASE, log::add));
+    }
+
+    @Test
+    void testCompleteInterruptedSwapLeavesNormalStatesAlone() throws Exception
+    {
+        // keine Dateien: nichts zu tun
+        assertFalse(DatabaseRebuilder.completeInterruptedSwap(BASE, null));
+
+        // Primary vorhanden + liegengebliebene Zieldatei (Abbruch vor dem Tausch): nichts anfassen,
+        // nur eine verwaiste Tausch-Markierung entfernen
+        H2MeasurementRepository repo = new H2MeasurementRepository(BASE);
+        repo.saveAll(List.of(row(T0, "8.8.8.8", "PING", true)));
+        repo.close();
+        Files.writeString(Paths.get(BASE + "-rebuild.mv.db"), "halb geschrieben");
+        Files.writeString(DatabaseRebuilder.swappingFile(BASE), "verwaist");
+        long primarySize = Files.size(Paths.get(BASE + ".mv.db"));
+
+        assertFalse(DatabaseRebuilder.completeInterruptedSwap(BASE, null));
+
+        assertEquals(primarySize, Files.size(Paths.get(BASE + ".mv.db")), "die Primary bleibt unangetastet");
+        assertTrue(Files.exists(Paths.get(BASE + "-rebuild.mv.db")), "die Zieldatei fasst das Fortsetzen nicht an");
+        assertFalse(DatabaseRebuilder.isSwapping(BASE));
+    }
+
+    @Test
+    void testUnfinishedTargetIsNeverPromotedWithoutSwapMarker() throws Exception
+    {
+        // Primary fehlt, eine Zieldatei liegt herum, aber ohne Tausch-Markierung: sie kann halb
+        // geschrieben sein (abgebrochener Neuaufbau) und darf nicht zur Datenbank werden
+        Files.createDirectories(Paths.get("./data"));
+        Files.writeString(Paths.get(BASE + "-rebuild.mv.db"), "halb geschrieben");
+
+        assertFalse(DatabaseRebuilder.completeInterruptedSwap(BASE, null));
+        assertFalse(Files.exists(Paths.get(BASE + ".mv.db")));
+        assertTrue(Files.exists(Paths.get(BASE + "-rebuild.mv.db")));
+
+        // mit Markierung bleibt die fertige Zieldatei beim Aufraeumen liegen, ohne sie wird sie entfernt
+        Files.writeString(DatabaseRebuilder.swappingFile(BASE), "Tausch laeuft");
+        DatabaseRebuilder.discardUnfinishedTarget(BASE);
+        assertTrue(Files.exists(Paths.get(BASE + "-rebuild.mv.db")));
+        Files.delete(DatabaseRebuilder.swappingFile(BASE));
+        DatabaseRebuilder.discardUnfinishedTarget(BASE);
+        assertFalse(Files.exists(Paths.get(BASE + "-rebuild.mv.db")));
     }
 
     @Test

@@ -5,6 +5,7 @@ import at.mafue.signalreport.config.Config;
 import at.mafue.signalreport.storage.H2MeasurementRepository;
 import at.mafue.signalreport.web.api.AuthRoutes;
 import at.mafue.signalreport.web.api.DataPrepRoutes;
+import at.mafue.signalreport.web.api.DatabaseRoutes;
 import at.mafue.signalreport.web.api.DnsRoutes;
 import at.mafue.signalreport.web.api.ExportRoutes;
 import at.mafue.signalreport.web.api.HostRoutes;
@@ -118,6 +119,7 @@ public class WebServer
         AuthRoutes.register(target, sessionManager);
         SystemRoutes.register(target, stopRequest);
         DataPrepRoutes.register(target, dataPrepScheduler);
+        DatabaseRoutes.register(target);
     }
 
     public void stop()

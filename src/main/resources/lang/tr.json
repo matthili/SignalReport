@@ -369,5 +369,26 @@
   "api.dnsEntryIncomplete": "Her kendi DNS sunucusu için bir ad ve bir IP adresi gerekir.",
   "api.dnsInvalidAddress": "“{value}” geçerli bir IP adresi değil. IPv4 ve IPv6 adreslerine izin verilir, ana bilgisayar adlarına izin verilmez.",
   "api.dnsDuplicate": "{value} adresi iki kez girilmiş.",
-  "api.dnsIsBuiltin": "Bu adres zaten birlikte gelen sunucular arasında: {value}."
+  "api.dnsIsBuiltin": "Bu adres zaten birlikte gelen sunucular arasında: {value}.",
+
+  "dbmaint.title": "Veritabanı",
+  "dbmaint.description": "SignalReport her başlangıçta veritabanını kendisi denetler: yeniden oluşturma planlanmışsa veya dosya 2.0.1'e kadar olan bir sürümden kalmışsa, açılmadan önce yeni ve derli toplu bir dosyaya aktarılır. Eski dosyalar “quarantine” klasöründe saklanır. Buradan bir sonraki başlangıç için yeniden oluşturma planlayabilirsiniz.",
+  "dbmaint.sizes": "Dosya boyutu: birincil {primary}, yedek {shadow}",
+  "dbmaint.lastRebuild": "Son yeniden oluşturma",
+  "dbmaint.never": "henüz hiç",
+  "dbmaint.lastFailure": "Son yeniden oluşturma başarısız oldu",
+  "dbmaint.pending": "Bir sonraki başlangıç için yeniden oluşturma planlandı.",
+  "dbmaint.request": "Sonraki başlangıçta yeniden oluştur",
+  "dbmaint.cancel": "Planlanan yeniden oluşturmayı iptal et",
+  "dbmaint.confirm": "Bir sonraki başlangıç için yeniden oluşturma planlansın mı? Yalnızca hizmet yeniden başlatıldığında çalışır ve veri miktarına göre birkaç dakika sürer. Bu sırada SignalReport bir bilgi sayfası gösterir.",
+  "dbmaint.requested": "Planlandı. Yeniden oluşturma, hizmetin bir sonraki başlangıcında çalışacak.",
+  "dbmaint.cancelled": "Planlanan yeniden oluşturma iptal edildi.",
+  "api.rebuildRequestFailed": "Yeniden oluşturma planlanamadı (veri klasörü yazılabilir değil mi?).",
+  "maintenance.title": "Veritabanı yeniden oluşturuluyor",
+  "maintenance.reasonRequested": "Veritabanının yeniden oluşturulması planlanmıştı ve şimdi çalışıyor.",
+  "maintenance.reasonLegacy": "Veritabanı eski bir program sürümünden kalma ve bir kereliğine yeni, derli toplu bir dosyaya aktarılıyor.",
+  "maintenance.info": "SignalReport ardından kendiliğinden başlar. Bu sırada ölçüm yapılmaz. Bu sayfa her 5 saniyede bir yenilenir.",
+  "maintenance.elapsed": "Çalışma süresi",
+  "maintenance.progress": "Durum",
+  "maintenance.keep": "Önceki dosyalar silinmez; işlem sonunda veri dizinindeki “quarantine” klasöründe bulunur."
 }
